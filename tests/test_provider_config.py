@@ -46,6 +46,20 @@ def test_batch_size_above_per_minute_limit_fails_fast() -> None:
         make_provider(per_minute_limit=8, batch_size=9)
 def test_batch_size_equal_to_per_minute_limit_is_allowed() -> None:
     assert make_provider(per_minute_limit=8, batch_size=8).batch_size == 8
+@pytest.mark.parametrize("field", ["per_minute_limit", "batch_size", "batch_pause_seconds", "daily_credit_limit"])
+def test_non_numeric_field_fails_fast(field: str) -> None:
+    with pytest.raises(ValidationError, match=field):
+        make_provider(**{field: "banana"})
+def test_empty_string_field_from_env_fails_fast(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PROVIDERS__EMPTY__API_KEY", "")
+    monkeypatch.setenv("PROVIDERS__EMPTY__BASE_URL", "https://empty.test")
+    monkeypatch.setenv("PROVIDERS__EMPTY__PER_MINUTE_LIMIT", "5")
+    monkeypatch.setenv("PROVIDERS__EMPTY__BATCH_SIZE", "5")
+    monkeypatch.setenv("PROVIDERS__EMPTY__DAILY_CREDIT_LIMIT", "20")
+    monkeypatch.setenv("PROVIDERS__EMPTY__POOL_NAME", "empty_api")
+
+    with pytest.raises(ValidationError, match="api_key"):
+        Settings(_env_file=None)
 def test_providers_load_from_nested_environment_variables(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PROVIDERS__TWELVEDATA__API_KEY", "nested-key")
     monkeypatch.setenv("PROVIDERS__TWELVEDATA__BASE_URL", "https://api.twelvedata.com")

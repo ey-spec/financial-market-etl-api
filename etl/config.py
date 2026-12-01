@@ -9,11 +9,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Provider = str
 DAY_NUMBERS = {"MON": 0, "TUE": 1, "WED": 2, "THU": 3, "FRI": 4, "SAT": 5, "SUN": 6}
+
+
 # plain container that holds one exchange's schedule, so the rest of the code gets a typed object instead of a raw string
 @dataclass(frozen=True)
 class ExchangeSchedule:
     timezone: ZoneInfo
     close_time: time
+
 
 class ProviderConfig(BaseModel):
     api_key: SecretStr
@@ -54,69 +57,77 @@ class ProviderConfig(BaseModel):
             raise ValueError("batch_size must not exceed per_minute_limit")
         return self
 
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_nested_delimiter="__")
-    providers: dict[str, ProviderConfig] = Field(default_factory=dict)    
+    providers: dict[str, ProviderConfig] = Field(default_factory=dict)
     default_provider: str = "twelvedata"
-    symbol_providers: str=""
+    symbol_providers: str = ""
     symbol_exchanges: str = ""
-    exchange_schedules: str = ""   
+    exchange_schedules: str = ""
     exchange_trading_days: str = ""
-    
-    twelvedata_api_key: SecretStr
-    
-    twelvedata_base_url: str = "https://api.twelvedata.com"
-    
+
     symbols: str
     start_date: date
-    
-    request_timeout_seconds: int = Field(default=30 , gt=0) 
+
+    request_timeout_seconds: int = Field(default=30, gt=0)
     max_retries: int = Field(default=5, ge=0)
-    
-    retry_backoff_base_seconds : float = Field(default=2.0, gt=0)
+
+    retry_backoff_base_seconds: float = Field(default=2.0, gt=0)
     retry_backoff_max_seconds: float = Field(default=60.0, gt=0)
-    
-    twelvedata_per_minute_limit: int = Field(default=8, gt=0)
-    twelvedata_batch_size: int = Field(default=8, gt=0)
-    twelvedata_batch_pause_seconds: int = Field(default=60, gt=0)
-    twelvedata_daily_credit_limit: int = Field(default=800, gt=0)
 
     metric_window_short: int = Field(default=7, gt=0)
     metric_window_long: int = Field(default=30, gt=0)
-    
+
     quality_invalid_rate_warn: float = Field(default=0.005, ge=0, le=1)
     quality_invalid_rate_fail: float = Field(default=0.01, ge=0, le=1)
     quality_missing_days_warn: float = Field(default=0.0, ge=0, le=1)
     quality_missing_days_fail: float = Field(default=0.05, ge=0, le=1)
-    
-    twelvedata_pool_name: str = "twelvedata_api"
-    eodhd_pool_name: str = "eodhd_api"
+
+    @field_validator("providers", mode="before")
+    @classmethod
+    def normalize_provider_names(cls, value: object) -> object:
+        # env nested keys may arrive uppercase or lowercase; provider names are always lowercase from here on
+        if isinstance(value, dict):
+            return {str(name).lower(): config for name, config in value.items()}
+        return value
+
+    @field_validator("default_provider", mode="before")
+    @classmethod
+    def normalize_default_provider(cls, value: object) -> object:
+        return value.lower() if isinstance(value, str) else value
 
     @property
     def symbol_list(self) -> list[str]:
         cleaned = [s.strip() for s in self.symbols.split(",") if s.strip()]
         return list(dict.fromkeys(cleaned))
+
     @property
     def provider_map(self) -> dict[str, Provider]:
         overrides = self._parse_symbol_providers()
-        return {symbol: overrides.get(symbol, self.default_provider) for symbol in self.symbol_list}  
+        return {symbol: overrides.get(symbol, self.default_provider) for symbol in self.symbol_list}
+
     @property
     def exchange_map(self) -> dict[str, str]:
         parsed = self._parse_symbol_exchanges()
-        return {symbol: parsed[symbol] for symbol in self.symbol_list}    
+        return {symbol: parsed[symbol] for symbol in self.symbol_list}
+
     @property
     def schedule_map(self) -> dict[str, ExchangeSchedule]:
         return self._parse_exchange_schedules()
+
     @property
     def trading_days_map(self) -> dict[str, frozenset[int]]:
         return self._parse_trading_days()
+
     @property
     def lookback_rows(self) -> int:
         return self.metric_window_long + 1
+
     @property
     def pool_map(self) -> dict[str, str]:
         return {name: config.pool_name for name, config in self.providers.items()}
-        
+
     def _parse_symbol_exchanges(self) -> dict[str, str]:
         result: dict[str, str] = {}
         for item in self.symbol_exchanges.split(","):
@@ -142,7 +153,7 @@ class Settings(BaseSettings):
                 raise ValueError(f"symbol_providers entry '{item}' must look like SYMBOL=provider")
             result[symbol] = provider
         return result
-    
+
     def _parse_exchange_schedules(self) -> dict[str, ExchangeSchedule]:
         result: dict[str, ExchangeSchedule] = {}
         for item in self.exchange_schedules.split(","):
@@ -192,31 +203,35 @@ class Settings(BaseSettings):
             result[exchange] = frozenset(days)
         return result
 
-    @field_validator("twelvedata_api_key")
-    @classmethod
-    def validate_twelve_data_api_key(cls, value: SecretStr) -> SecretStr:
-        if not value.get_secret_value().strip():
-            raise ValueError("twelvedata_api_key must not be empty")
-        return value
-    
-    @field_validator("twelvedata_base_url")
-    @classmethod
-    def validate_twelvedata_base_url(cls, value: str) -> str:
-        cleaned_value = value.strip()
-        parsed_url = urlparse(cleaned_value)
-        # urlparse separates a URL into parts. scheme is http or https; netloc is the domain, such as api.twelvedata.com.
-        if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
-            raise ValueError("twelvedata_base_url must be a valid HTTP or HTTPS URL")
-        return cleaned_value.rstrip("/")
-    
-    @field_validator("twelvedata_pool_name", "eodhd_pool_name")
-    @classmethod
-    def validate_pool_name(cls, value: str) -> str:
-        cleaned_value = value.strip()
-        if not cleaned_value:
-            raise ValueError("pool names must not be empty")
-        return cleaned_value
-    
+    @model_validator(mode="after")
+    def validate_providers_are_not_empty(self) -> Self:
+        if not self.providers:
+            raise ValueError("providers must define at least one provider (use PROVIDERS__NAME__FIELD variables)")
+        return self
+
+    @model_validator(mode="after")
+    def validate_default_provider_exists(self) -> Self:
+        if self.default_provider.lower() not in self.providers:
+            raise ValueError(f"default_provider '{self.default_provider}' is not defined in providers")
+        return self
+
+    @model_validator(mode="after")
+    def validate_providers_are_configured(self) -> Self:
+        used = set(self.provider_map.values())
+        missing = sorted(used - set(self.providers))
+        if missing:
+            raise ValueError(f"providers is missing configuration for: {missing}")
+        return self
+
+    @model_validator(mode="after")
+    def validate_pool_names_are_different(self) -> Self:
+        seen: dict[str, str] = {}
+        for name, config in self.providers.items():
+            if config.pool_name in seen:
+                raise ValueError(f"providers '{seen[config.pool_name]}' and '{name}' share the same pool_name '{config.pool_name}'")
+            seen[config.pool_name] = name
+        return self
+
     @model_validator(mode="after")
     def validate_retry_backoff_range(self) -> Self:
         if self.retry_backoff_max_seconds < self.retry_backoff_base_seconds:
@@ -232,19 +247,13 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
-    def validate_batch_size_fits_rate_limit(self) -> Self:
-        if self.twelvedata_batch_size > self.twelvedata_per_minute_limit:
-            raise ValueError("twelvedata_batch_size must not exceed twelvedata_per_minute_limit")
-        return self
-    
-    @model_validator(mode="after")
     def validate_every_symbol_has_exchange(self) -> Self:
         parsed = self._parse_symbol_exchanges()
         missing = [symbol for symbol in self.symbol_list if symbol not in parsed]
         if missing:
             raise ValueError(f"symbol_exchanges is missing an exchange for: {missing}")
         return self
-    
+
     @model_validator(mode="after")
     def validate_every_exchange_has_schedule(self) -> Self:
         schedules = self._parse_exchange_schedules()
@@ -252,8 +261,8 @@ class Settings(BaseSettings):
         missing = sorted(used - set(schedules))
         if missing:
             raise ValueError(f"exchange_schedules is missing a schedule for: {missing}")
-        return self  
-    
+        return self
+
     @model_validator(mode="after")
     def validate_every_exchange_has_trading_days(self) -> Self:
         trading_days = self._parse_trading_days()
@@ -262,33 +271,17 @@ class Settings(BaseSettings):
         if missing:
             raise ValueError(f"exchange_trading_days is missing trading days for: {missing}")
         return self
-    
+
     @model_validator(mode="after")
     def validate_metric_window_order(self) -> Self:
         if self.metric_window_short >= self.metric_window_long:
             raise ValueError("metric_window_short must be smaller than metric_window_long")
-        return self    
-    
+        return self
+
     @model_validator(mode="after")
     def validate_quality_threshold_order(self) -> Self:
         if self.quality_invalid_rate_warn > self.quality_invalid_rate_fail:
             raise ValueError("quality_invalid_rate_warn must not exceed quality_invalid_rate_fail")
         if self.quality_missing_days_warn > self.quality_missing_days_fail:
             raise ValueError("quality_missing_days_warn must not exceed quality_missing_days_fail")
-        return self
-    
-    @model_validator(mode="after")
-    def validate_pool_names_are_different(self) -> Self:
-        if self.twelvedata_pool_name == self.eodhd_pool_name:
-            raise ValueError("twelvedata_pool_name and eodhd_pool_name must be different")
-        return self
-    
-    @model_validator(mode="after")
-    def validate_providers_are_configured(self) -> Self:
-        if not self.providers:
-            return self  # old-style setup during the migration
-        used = set(self.provider_map.values())
-        missing = sorted(used - set(self.providers))
-        if missing:
-            raise ValueError(f"providers is missing configuration for: {missing}")
         return self
