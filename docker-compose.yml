@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: etl-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT}:5432"
+    volumes:
+      - etl_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  etl_pgdata:
+
+  # docker run --name etl-postgres -e POSTGRES_PASSWORD=... -e POSTGRES_DB -p 127.0.0.1:5433:5432 -v etl_pgdata:... -d postgres:16
+  #every 5 seconds Docker runs pg_isready (a small tool that asks "are you accepting connections?") and marks the container healthy once it says yes. Later, Airflow and your migration runner will wait for this status before starting
