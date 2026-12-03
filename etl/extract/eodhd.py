@@ -6,12 +6,24 @@ from etl.extract.base import MarketDataProvider, RawResponse
 
 
 class EodhdClient(MarketDataProvider):
-    def __init__(self, base_url: str, api_token: str, timeout_seconds: float, default_exchange: str = "US", http_client: httpx.Client | None = None) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        api_token: str,
+        timeout_seconds: float,
+        default_exchange: str = "US",
+        http_client: httpx.Client | None = None,
+    ) -> None:
         self._base_url = base_url.rstrip("/")
         self._api_token = api_token
         self._timeout = timeout_seconds
         self._default_exchange = default_exchange
+        self._owns_http = http_client is None
         self._http = http_client or httpx.Client()
+
+    def close(self) -> None:
+        if self._owns_http:
+            self._http.close()
 
     def _to_eodhd_symbol(self, symbol: str) -> str:
         return symbol if "." in symbol else f"{symbol}.{self._default_exchange}"

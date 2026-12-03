@@ -1,0 +1,209 @@
+import logging
+from collections.abc import Sequence
+from datetime import date, datetime
+from enum import StrEnum
+from typing import Any
+from uuid import UUID
+
+import psycopg
+from psycopg.types.json import Jsonb
+
+from etl.extract.base import RawResponse
+from etl.logging_setup import LoggerLike, sanitize_text
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class SymbolRunStatus(StrEnum):
+    PENDING = "pending"
+    SUCCESS = "success"
+    NO_NEW_DATA = "no_new_data"
+    FAILED = "failed"
+    QUARANTINED = "quarantined"
+    DEFERRED = "deferred"
+
+
+FETCH_WATERMARKS_SQL = """
+SELECT s.symbol, w.last_loaded_date
+FROM ops.symbol_watermark w
+JOIN analytics.dim_symbol s ON s.symbol_id = w.symbol_id
+WHERE s.symbol = ANY(%s)
+"""
+
+FETCH_PREVIOUS_STATUSES_SQL = """
+SELECT DISTINCT ON (prs.symbol) prs.symbol, prs.status
+FROM ops.pipeline_run_symbols prs
+JOIN ops.pipeline_runs pr ON pr.run_id = prs.run_id
+WHERE prs.symbol = ANY(%s)
+  AND (%s::uuid IS NULL OR prs.run_id <> %s::uuid)
+ORDER BY prs.symbol, pr.created_at DESC, prs.updated_at DESC
+"""
+
+DELETE_BATCH_LANDING_SQL = """
+DELETE FROM staging.stg_api_responses
+WHERE run_id = %s AND batch_no = %s
+"""
+
+RESET_BATCH_SYMBOL_SQL = """
+UPDATE ops.pipeline_run_symbols
+SET status = %s,
+    provider = %s,
+    batch_no = %s,
+    rows_extracted = 0,
+    error_type = NULL,
+    error_message = NULL,
+    started_at = %s,
+    ended_at = NULL,
+    updated_at = now()
+WHERE run_id = %s AND symbol = %s
+"""
+
+INSERT_LANDING_RESPONSE_SQL = """
+INSERT INTO staging.stg_api_responses (
+    run_id,
+    batch_no,
+    provider,
+    purpose,
+    symbol,
+    source_endpoint,
+    request_params,
+    http_status,
+    fetched_at,
+    has_preliminary_bar,
+    body
+)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+RETURNING landing_id
+"""
+
+UPDATE_SYMBOL_STATUS_SQL = """
+UPDATE ops.pipeline_run_symbols
+SET status = %s,
+    error_type = %s,
+    error_message = %s,
+    ended_at = %s,
+    updated_at = now()
+WHERE run_id = %s AND symbol = %s
+"""
+
+
+def _strip_nul_bytes(body: str, symbol: str, logger: LoggerLike) -> str:
+    if "\x00" not in body:
+        return body
+    count = body.count("\x00")
+    logger.warning(
+        "Replaced %d NUL byte(s) in response body for symbol %s before storing in staging",
+        count,
+        symbol,
+    )
+    return body.replace("\x00", "\ufffd")
+
+
+class ExtractRepository:
+    def fetch_watermarks(self, conn: psycopg.Connection[Any], symbols: Sequence[str]) -> dict[str, date]:
+        if not symbols:
+            return {}
+        rows = conn.execute(FETCH_WATERMARKS_SQL, (list(symbols),)).fetchall()
+        return {str(row[0]): row[1] for row in rows if isinstance(row[1], date)}
+
+    def fetch_previous_symbol_statuses(
+        self,
+        conn: psycopg.Connection[Any],
+        symbols: Sequence[str],
+        exclude_run_id: UUID | None = None,
+    ) -> dict[str, str]:
+        if not symbols:
+            return {}
+        rows = conn.execute(
+            FETCH_PREVIOUS_STATUSES_SQL,
+            (list(symbols), exclude_run_id, exclude_run_id),
+        ).fetchall()
+        return {str(row[0]): str(row[1]) for row in rows}
+
+    def reset_batch(
+        self,
+        conn: psycopg.Connection[Any],
+        *,
+        run_id: UUID,
+        batch_no: int,
+        symbols: Sequence[str],
+        provider: str,
+        started_at: datetime,
+    ) -> None:
+        with conn.transaction():
+            conn.execute(DELETE_BATCH_LANDING_SQL, (run_id, batch_no))
+            for symbol in symbols:
+                conn.execute(
+                    RESET_BATCH_SYMBOL_SQL,
+                    (
+                        SymbolRunStatus.PENDING.value,
+                        provider,
+                        batch_no,
+                        started_at,
+                        run_id,
+                        symbol,
+                    ),
+                )
+
+    def insert_landing_response(
+        self,
+        conn: psycopg.Connection[Any],
+        *,
+        run_id: UUID,
+        batch_no: int,
+        response: RawResponse,
+        has_preliminary_bar: bool,
+        purpose: str = "primary",
+        logger: LoggerLike | None = None,
+    ) -> UUID:
+        log = logger or _LOGGER
+        clean_body = _strip_nul_bytes(response.body, response.symbol, log)
+        safe_endpoint = sanitize_text(response.source_endpoint)
+        safe_params = {k: sanitize_text(v) for k, v in response.request_params.items()}
+
+        with conn.transaction():
+            row = conn.execute(
+                INSERT_LANDING_RESPONSE_SQL,
+                (
+                    run_id,
+                    batch_no,
+                    response.provider,
+                    purpose,
+                    response.symbol,
+                    safe_endpoint,
+                    Jsonb(safe_params),
+                    response.http_status,
+                    response.fetched_at,
+                    has_preliminary_bar,
+                    clean_body,
+                ),
+            ).fetchone()
+        if row is None:
+            raise RuntimeError("INSERT INTO staging.stg_api_responses did not return landing_id")
+        landing_id: UUID = row[0] if isinstance(row[0], UUID) else UUID(str(row[0]))
+        return landing_id
+
+    def update_symbol_status(
+        self,
+        conn: psycopg.Connection[Any],
+        *,
+        run_id: UUID,
+        symbol: str,
+        status: SymbolRunStatus,
+        ended_at: datetime,
+        error_type: str | None = None,
+        error_message: str | None = None,
+    ) -> None:
+        safe_message = sanitize_text(error_message) if error_message is not None else None
+        with conn.transaction():
+            conn.execute(
+                UPDATE_SYMBOL_STATUS_SQL,
+                (
+                    status.value,
+                    error_type,
+                    safe_message,
+                    ended_at,
+                    run_id,
+                    symbol,
+                ),
+            )
