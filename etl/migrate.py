@@ -3,6 +3,7 @@ from typing import Any
 
 import psycopg
 from psycopg import sql
+from psycopg.conninfo import make_conninfo
 from pydantic import SecretStr
 
 from etl.db_config import DatabaseSettings, RolePasswordSettings
@@ -43,9 +44,9 @@ def set_role_passwords(conn: psycopg.Connection[Any], passwords: dict[str, Secre
 
 
 def main() -> None:
-    settings = DatabaseSettings()
-    role_passwords = RolePasswordSettings().by_role
-    with psycopg.connect(**settings.connection_kwargs, autocommit=True) as conn:
+    settings = DatabaseSettings() # type: ignore[call-arg]
+    role_passwords = RolePasswordSettings().by_role # type: ignore[call-arg]
+    with psycopg.connect(make_conninfo(**settings.connection_kwargs), autocommit=True) as conn:
         applied = apply_migrations(conn)
         set_role_passwords(conn, role_passwords)
     if applied:
