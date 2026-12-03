@@ -25,7 +25,12 @@ class TwelveDataClient(MarketDataProvider):
         if self._owns_http:
             self._http.close()
 
-    def fetch_daily_prices(self, symbol: str, start_date: date, end_date: date) -> RawResponse:
+    def fetch_daily_prices(
+        self,
+        symbol: str,
+        start_date: date,
+        end_date: date,
+    ) -> RawResponse:
         params = {
             "symbol": symbol,
             "interval": "1day",
@@ -34,12 +39,16 @@ class TwelveDataClient(MarketDataProvider):
             "outputsize": "5000",
             "order": "ASC",
         }
+
         response = self._http.get(
             f"{self._base_url}{ENDPOINT}",
             params=params,
-            headers={"Authorization": f"apikey {self._api_key}"},
+            headers={
+                "Authorization": f"apikey {self._api_key}",
+            },
             timeout=self._timeout,
         )
+
         return RawResponse(
             provider="twelvedata",
             symbol=symbol,
