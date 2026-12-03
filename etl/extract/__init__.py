@@ -11,13 +11,6 @@ from etl.extract.dates import (
 from etl.extract.eodhd import EodhdClient
 from etl.extract.errors import AuthenticationError, BudgetExhaustedError, IngestionError
 from etl.extract.factory import ProviderClientBundle, ProviderFactory
-from etl.extract.fetcher import (
-    FetchResult,
-    FetchStatus,
-    ProviderSpec,
-    RetryConfig,
-    fetch_symbol,
-)
 from etl.extract.planning import PlannedBatch, order_symbols, plan_batches
 from etl.extract.rate_limit import ProviderRateLimiters, RollingRateLimiter
 from etl.extract.repository import ExtractRepository, SymbolRunStatus
@@ -32,17 +25,13 @@ __all__ = [
     "DateChunk",
     "EodhdClient",
     "ExtractRepository",
-    "FetchResult",
-    "FetchStatus",
     "IngestionError",
     "MarketDataProvider",
     "PlannedBatch",
     "ProviderClientBundle",
     "ProviderFactory",
     "ProviderRateLimiters",
-    "ProviderSpec",
     "RawResponse",
-    "RetryConfig",
     "RollingRateLimiter",
     "SymbolRunStatus",
     "TwelveDataClient",
@@ -50,7 +39,6 @@ __all__ = [
     "compute_backoff_seconds",
     "exchange_today",
     "extract_batch",
-    "fetch_symbol",
     "has_preliminary_bar",
     "is_retryable_status",
     "order_symbols",
