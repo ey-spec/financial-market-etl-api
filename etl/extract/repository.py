@@ -71,13 +71,13 @@ INSERT INTO staging.stg_api_responses (
 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 RETURNING landing_id
 """
+
 UPDATE_LANDING_VALIDATION_SQL = """
 UPDATE staging.stg_api_responses
 SET validation_status = %s,
     failure_reason = %s
 WHERE landing_id = %s
 """
-
 
 UPDATE_SYMBOL_STATUS_SQL = """
 UPDATE ops.pipeline_run_symbols
@@ -105,6 +105,7 @@ INSERT INTO raw.raw_responses (
     payload
 )
 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+ON CONFLICT (landing_id) DO NOTHING
 """
 
 INSERT_QUARANTINE_SQL = """
@@ -123,23 +124,46 @@ INSERT INTO raw.quarantine (
 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 """
 
-def _strip_nul_bytes(body: str, symbol: str, logger: LoggerLike) -> str:
+
+def _strip_nul_bytes(
+    body: str,
+    symbol: str,
+    logger: LoggerLike,
+) -> str:
     if "\x00" not in body:
         return body
+
     count = body.count("\x00")
+
     logger.warning(
-        "Replaced %d NUL byte(s) in response body for symbol %s before storing",        count,
+        "Replaced %d NUL byte(s) in response body for symbol %s "
+        "before storing",
+        count,
         symbol,
     )
+
     return body.replace("\x00", "\ufffd")
 
 
 class ExtractRepository:
-    def fetch_watermarks(self, conn: psycopg.Connection[Any], symbols: Sequence[str]) -> dict[str, date]:
+    def fetch_watermarks(
+        self,
+        conn: psycopg.Connection[Any],
+        symbols: Sequence[str],
+    ) -> dict[str, date]:
         if not symbols:
             return {}
-        rows = conn.execute(FETCH_WATERMARKS_SQL, (list(symbols),)).fetchall()
-        return {str(row[0]): row[1] for row in rows if isinstance(row[1], date)}
+
+        rows = conn.execute(
+            FETCH_WATERMARKS_SQL,
+            (list(symbols),),
+        ).fetchall()
+
+        return {
+            str(row[0]): row[1]
+            for row in rows
+            if isinstance(row[1], date)
+        }
 
     def fetch_previous_symbol_statuses(
         self,
@@ -149,11 +173,20 @@ class ExtractRepository:
     ) -> dict[str, str]:
         if not symbols:
             return {}
+
         rows = conn.execute(
             FETCH_PREVIOUS_STATUSES_SQL,
-            (list(symbols), exclude_run_id, exclude_run_id),
+            (
+                list(symbols),
+                exclude_run_id,
+                exclude_run_id,
+            ),
         ).fetchall()
-        return {str(row[0]): str(row[1]) for row in rows}
+
+        return {
+            str(row[0]): str(row[1])
+            for row in rows
+        }
 
     def reset_batch(
         self,
@@ -198,9 +231,18 @@ class ExtractRepository:
         logger: LoggerLike | None = None,
     ) -> UUID:
         log = logger or _LOGGER
-        clean_body = _strip_nul_bytes(response.body, response.symbol, log)
+
+        clean_body = _strip_nul_bytes(
+            response.body,
+            response.symbol,
+            log,
+        )
+
         safe_endpoint = sanitize_text(response.source_endpoint)
-        safe_params = {k: sanitize_text(v) for k, v in response.request_params.items()}
+        safe_params = {
+            key: sanitize_text(value)
+            for key, value in response.request_params.items()
+        }
 
         with conn.transaction():
             row = conn.execute(
@@ -219,9 +261,19 @@ class ExtractRepository:
                     clean_body,
                 ),
             ).fetchone()
+
         if row is None:
-            raise RuntimeError("INSERT INTO staging.stg_api_responses did not return landing_id")
-        landing_id: UUID = row[0] if isinstance(row[0], UUID) else UUID(str(row[0]))
+            raise RuntimeError(
+                "INSERT INTO staging.stg_api_responses "
+                "did not return landing_id"
+            )
+
+        landing_id: UUID = (
+            row[0]
+            if isinstance(row[0], UUID)
+            else UUID(str(row[0]))
+        )
+
         return landing_id
 
     def update_landing_validation(
@@ -250,10 +302,10 @@ class ExtractRepository:
 
             if result.rowcount != 1:
                 raise RuntimeError(
-                    f"Expected to update one landing response for "
+                    "Expected to update one landing response for "
                     f"{landing_id}, updated {result.rowcount}"
                 )
-    
+
     def insert_raw_response(
         self,
         conn: psycopg.Connection[Any],
@@ -265,12 +317,13 @@ class ExtractRepository:
         purpose: str = "primary",
     ) -> None:
         safe_endpoint = sanitize_text(response.source_endpoint)
+
         safe_params = {
-            k: sanitize_text(v)
-            for k, v in response.request_params.items()
+            key: sanitize_text(value)
+            for key, value in response.request_params.items()
         }
 
-        # Validation has already succeeded before this method is called.
+        # This method is called only after payload validation succeeds.
         payload = parse_strict_json(response.body)
 
         with conn.transaction():
@@ -304,11 +357,14 @@ class ExtractRepository:
         log = logger or _LOGGER
 
         safe_endpoint = sanitize_text(response.source_endpoint)
+
         safe_params = {
-            k: sanitize_text(v)
-            for k, v in response.request_params.items()
+            key: sanitize_text(value)
+            for key, value in response.request_params.items()
         }
+
         safe_reason = sanitize_text(failure_reason)
+
         clean_body = _strip_nul_bytes(
             response.body,
             response.symbol,
@@ -331,7 +387,7 @@ class ExtractRepository:
                     clean_body,
                 ),
             )
-    
+
     def update_symbol_status(
         self,
         conn: psycopg.Connection[Any],
@@ -344,7 +400,12 @@ class ExtractRepository:
         error_type: str | None = None,
         error_message: str | None = None,
     ) -> None:
-        safe_message = sanitize_text(error_message) if error_message is not None else None
+        safe_message = (
+            sanitize_text(error_message)
+            if error_message is not None
+            else None
+        )
+
         with conn.transaction():
             conn.execute(
                 UPDATE_SYMBOL_STATUS_SQL,

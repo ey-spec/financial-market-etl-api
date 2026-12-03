@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
+
 import httpx
 import psycopg
 
@@ -60,6 +61,7 @@ def extract_batch(
     sleep: Callable[[float], None] = time.sleep,
 ) -> BatchExtractResult:
     ordered_symbols = list(dict.fromkeys(symbols))
+
     if not ordered_symbols:
         return BatchExtractResult(
             run_id=run_id,
@@ -70,15 +72,24 @@ def extract_batch(
             responses_landed=0,
         )
 
-    batch_providers = {settings.provider_map[sym] for sym in ordered_symbols}
+    batch_providers = {
+        settings.provider_map[symbol]
+        for symbol in ordered_symbols
+    }
+
     if len(batch_providers) > 1:
-        raise ValueError(f"Batch {batch_no} mixes multiple providers: {sorted(batch_providers)}")
+        raise ValueError(
+            f"Batch {batch_no} mixes multiple providers: "
+            f"{sorted(batch_providers)}"
+        )
 
     provider = next(iter(batch_providers))
     provider_cfg = settings.providers[provider]
     client = providers[provider]
     limiter = rate_limiters.for_provider(provider)
-    rules = (payload_rules or PayloadRulesRegistry.default()).for_provider(provider)
+    rules = (
+        payload_rules or PayloadRulesRegistry.default()
+    ).for_provider(provider)
     repo = repository or ExtractRepository()
 
     repo.reset_batch(
@@ -90,14 +101,24 @@ def extract_batch(
         started_at=now(),
     )
 
-    watermarks = repo.fetch_watermarks(conn, ordered_symbols) if date_range is None else {}
+    watermarks = (
+        repo.fetch_watermarks(conn, ordered_symbols)
+        if date_range is None
+        else {}
+    )
+
     symbol_statuses: dict[str, SymbolRunStatus] = {}
     api_calls_made = 0
     responses_landed = 0
     budget_depleted = False
 
     for symbol in ordered_symbols:
-        sym_log = get_stage_logger(__name__, run_id=str(run_id), stage="extract", symbol=symbol)
+        sym_log = get_stage_logger(
+            __name__,
+            run_id=str(run_id),
+            stage="extract",
+            symbol=symbol,
+        )
 
         if budget_depleted:
             repo.update_symbol_status(
@@ -121,8 +142,12 @@ def extract_batch(
             today=today,
             explicit_range=date_range,
         )
+
         if fetch_range is None:
-            sym_log.info("No new dates to fetch for %s (start > end)", symbol)
+            sym_log.info(
+                "No new dates to fetch for %s (start > end)",
+                symbol,
+            )
             repo.update_symbol_status(
                 conn,
                 run_id=run_id,
@@ -133,9 +158,14 @@ def extract_batch(
             symbol_statuses[symbol] = SymbolRunStatus.NO_NEW_DATA
             continue
 
-        chunks = split_date_chunks(fetch_range.start_date, fetch_range.end_date)
+        chunks = split_date_chunks(
+            fetch_range.start_date,
+            fetch_range.end_date,
+        )
+
         symbol_terminal_status: SymbolRunStatus | None = None
         symbol_rows_extracted = 0
+
         for chunk in chunks:
 
             def attempt_call(
@@ -144,11 +174,26 @@ def extract_batch(
                 c_end: date = chunk.end_date,
             ) -> RawResponse:
                 nonlocal api_calls_made
+
                 limiter.acquire()
-                if not reserve_credit(conn, provider, provider_cfg.daily_credit_limit, now=now):
-                    raise BudgetExhaustedError(f"Daily credit limit exhausted for provider '{provider}'")
+
+                if not reserve_credit(
+                    conn,
+                    provider,
+                    provider_cfg.daily_credit_limit,
+                    now=now,
+                ):
+                    raise BudgetExhaustedError(
+                        "Daily credit limit exhausted for "
+                        f"provider '{provider}'"
+                    )
+
                 api_calls_made += 1
-                return client.fetch_daily_prices(sym, c_start, c_end)
+                return client.fetch_daily_prices(
+                    sym,
+                    c_start,
+                    c_end,
+                )
 
             try:
                 response = call_with_retry(
@@ -161,22 +206,38 @@ def extract_batch(
                     rate_limit_wait=limiter.seconds_until_next_window,
                     logger=sym_log,
                 )
+
             except BudgetExhaustedError:
-                sym_log.warning("Daily credit budget exhausted for %s; deferring remaining symbols", provider)
+                sym_log.warning(
+                    "Daily credit budget exhausted for %s; "
+                    "deferring remaining symbols",
+                    provider,
+                )
+
                 budget_depleted = True
+
                 repo.update_symbol_status(
                     conn,
                     run_id=run_id,
                     symbol=symbol,
+                    rows_extracted=symbol_rows_extracted,
                     status=SymbolRunStatus.DEFERRED,
                     ended_at=now(),
                 )
+
                 symbol_terminal_status = SymbolRunStatus.DEFERRED
                 break
+
             except httpx.HTTPError as exc:
                 err_type = type(exc).__name__
                 err_msg = sanitize_text(str(exc)) or err_type
-                sym_log.error("Transport failure for %s (%s)", symbol, err_type)
+
+                sym_log.error(
+                    "Transport failure for %s (%s)",
+                    symbol,
+                    err_type,
+                )
+
                 repo.update_symbol_status(
                     conn,
                     run_id=run_id,
@@ -187,16 +248,19 @@ def extract_batch(
                     error_type=err_type,
                     error_message=err_msg,
                 )
+
                 symbol_terminal_status = SymbolRunStatus.FAILED
                 break
 
             auth_error_message: str | None = None
+
             with conn.transaction():
                 bar_dates = rules.bar_dates(
                     symbol,
                     response.http_status,
                     response.body,
                 )
+
                 preliminary = has_preliminary_bar(
                     bar_dates,
                     schedule,
@@ -213,6 +277,7 @@ def extract_batch(
                     purpose="primary",
                     logger=sym_log,
                 )
+
                 responses_landed += 1
 
                 validation = rules.validate(
@@ -248,7 +313,8 @@ def extract_batch(
                 if category is ResponseCategory.AUTH_ERROR:
                     err_msg = (
                         validation.failure_reason
-                        or f"Authentication failed with HTTP {response.http_status}"
+                        or "Authentication failed with HTTP "
+                        f"{response.http_status}"
                     )
 
                     repo.insert_quarantine_response(
@@ -264,6 +330,7 @@ def extract_batch(
                         conn,
                         run_id=run_id,
                         symbol=symbol,
+                        rows_extracted=symbol_rows_extracted,
                         status=SymbolRunStatus.FAILED,
                         ended_at=now(),
                         error_type="AuthenticationError",
@@ -271,12 +338,13 @@ def extract_batch(
                     )
 
                     auth_error_message = (
-                        f"Authentication failed for provider '{provider}' "
-                        f"(HTTP {response.http_status})"
+                        f"Authentication failed for provider "
+                        f"'{provider}' (HTTP {response.http_status})"
                     )
+
                     symbol_terminal_status = SymbolRunStatus.FAILED
 
-                if not accepted_category:
+                elif not accepted_category:
                     err_msg = (
                         validation.failure_reason
                         or f"Provider returned {category.value} "
@@ -296,6 +364,7 @@ def extract_batch(
                         conn,
                         run_id=run_id,
                         symbol=symbol,
+                        rows_extracted=symbol_rows_extracted,
                         status=SymbolRunStatus.FAILED,
                         ended_at=now(),
                         error_type=f"HTTP_{response.http_status}",
@@ -303,9 +372,8 @@ def extract_batch(
                     )
 
                     symbol_terminal_status = SymbolRunStatus.FAILED
-                    break
 
-                if not validation.valid:
+                elif not validation.valid:
                     err_msg = (
                         validation.failure_reason
                         or "Payload validation failed"
@@ -324,45 +392,59 @@ def extract_batch(
                         conn,
                         run_id=run_id,
                         symbol=symbol,
+                        rows_extracted=symbol_rows_extracted,
                         status=SymbolRunStatus.QUARANTINED,
                         ended_at=now(),
                         error_type="PayloadValidationError",
                         error_message=err_msg,
                     )
 
-                    symbol_terminal_status = SymbolRunStatus.QUARANTINED
-                    break
+                    symbol_terminal_status = (
+                        SymbolRunStatus.QUARANTINED
+                    )
 
-                # Valid OK or NO_DATA response: persist parsed JSON to raw.
-                repo.insert_raw_response(
-                    conn,
-                    landing_id=landing_id,
-                    run_id=run_id,
-                    response=response,
-                    has_preliminary_bar=preliminary,
-                    purpose="primary",
-                )
-                
-                symbol_rows_extracted += int(validation.row_count or 0)
+                else:
+                    # Only validated JSON responses are inserted into raw.
+                    repo.insert_raw_response(
+                        conn,
+                        landing_id=landing_id,
+                        run_id=run_id,
+                        response=response,
+                        has_preliminary_bar=preliminary,
+                        purpose="primary",
+                    )
 
+                    symbol_rows_extracted += int(
+                        validation.row_count or 0
+                    )
+
+            # Raise only after the transaction commits, so the landing
+            # and quarantine records for authentication failures remain.
             if auth_error_message is not None:
                 raise AuthenticationError(auth_error_message)
 
-            if symbol_terminal_status is None:
-                repo.update_symbol_status(
-                    conn,
-                    run_id=run_id,
-                    symbol=symbol,
-                    status=SymbolRunStatus.SUCCESS,
-                    rows_extracted=symbol_rows_extracted,
-                    ended_at=now(),
-                )
-                final_status = SymbolRunStatus.SUCCESS
+            if symbol_terminal_status is not None:
+                break
+
+        # Set the final status once, after all chunks have been handled.
+        if symbol_terminal_status is None:
+            if symbol_rows_extracted == 0:
+                final_status = SymbolRunStatus.NO_NEW_DATA
             else:
-                final_status = symbol_terminal_status
+                final_status = SymbolRunStatus.SUCCESS
 
-            symbol_statuses[symbol] = final_status
+            repo.update_symbol_status(
+                conn,
+                run_id=run_id,
+                symbol=symbol,
+                rows_extracted=symbol_rows_extracted,
+                status=final_status,
+                ended_at=now(),
+            )
+        else:
+            final_status = symbol_terminal_status
 
+        symbol_statuses[symbol] = final_status
 
     if api_calls_made > 0:
         sleep(float(provider_cfg.batch_pause_seconds))

@@ -26,22 +26,37 @@ class EodhdClient(MarketDataProvider):
             self._http.close()
 
     def _to_eodhd_symbol(self, symbol: str) -> str:
-        return symbol if "." in symbol else f"{symbol}.{self._default_exchange}"
+        return (
+            symbol
+            if "." in symbol
+            else f"{symbol}.{self._default_exchange}"
+        )
 
-    def fetch_daily_prices(self, symbol: str, start_date: date, end_date: date) -> RawResponse:
+    def fetch_daily_prices(
+        self,
+        symbol: str,
+        start_date: date,
+        end_date: date,
+    ) -> RawResponse:
         eodhd_symbol = self._to_eodhd_symbol(symbol)
         endpoint = f"/eod/{eodhd_symbol}"
+
         params = {
             "from": start_date.isoformat(),
             "to": end_date.isoformat(),
             "period": "d",
             "fmt": "json",
         }
+
         response = self._http.get(
             f"{self._base_url}{endpoint}",
-            params={**params, "api_token": self._api_token},
+            params={
+                **params,
+                "api_token": self._api_token,
+            },
             timeout=self._timeout,
         )
+
         return RawResponse(
             provider="eodhd",
             symbol=symbol,
