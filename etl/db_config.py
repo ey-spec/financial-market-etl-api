@@ -1,3 +1,5 @@
+from typing import Any
+
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -27,7 +29,7 @@ class DatabaseSettings(BaseSettings):
         return value
 
     @property
-    def connection_kwargs(self) -> dict[str, str | int]:
+    def connection_kwargs(self) -> dict[str, Any]:
         return {
             "host": self.postgres_host,
             "port": self.postgres_port,
