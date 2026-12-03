@@ -10,6 +10,7 @@ from psycopg.types.json import Jsonb
 
 from etl.extract.base import RawResponse
 from etl.logging_setup import LoggerLike, sanitize_text
+from etl.payloads.base import ValidationOutcome, parse_strict_json
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -37,11 +38,6 @@ JOIN ops.pipeline_runs pr ON pr.run_id = prs.run_id
 WHERE prs.symbol = ANY(%s)
   AND (%s::uuid IS NULL OR prs.run_id <> %s::uuid)
 ORDER BY prs.symbol, pr.created_at DESC, prs.updated_at DESC
-"""
-
-DELETE_BATCH_LANDING_SQL = """
-DELETE FROM staging.stg_api_responses
-WHERE run_id = %s AND batch_no = %s
 """
 
 RESET_BATCH_SYMBOL_SQL = """
@@ -75,10 +71,18 @@ INSERT INTO staging.stg_api_responses (
 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 RETURNING landing_id
 """
+UPDATE_LANDING_VALIDATION_SQL = """
+UPDATE staging.stg_api_responses
+SET validation_status = %s,
+    failure_reason = %s
+WHERE landing_id = %s
+"""
+
 
 UPDATE_SYMBOL_STATUS_SQL = """
 UPDATE ops.pipeline_run_symbols
 SET status = %s,
+    rows_extracted = COALESCE(%s, rows_extracted),
     error_type = %s,
     error_message = %s,
     ended_at = %s,
@@ -86,14 +90,45 @@ SET status = %s,
 WHERE run_id = %s AND symbol = %s
 """
 
+INSERT_RAW_RESPONSE_SQL = """
+INSERT INTO raw.raw_responses (
+    landing_id,
+    run_id,
+    provider,
+    purpose,
+    symbol,
+    source_endpoint,
+    request_params,
+    http_status,
+    fetched_at,
+    has_preliminary_bar,
+    payload
+)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+"""
+
+INSERT_QUARANTINE_SQL = """
+INSERT INTO raw.quarantine (
+    landing_id,
+    run_id,
+    provider,
+    symbol,
+    source_endpoint,
+    request_params,
+    http_status,
+    fetched_at,
+    failure_reason,
+    response_body
+)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+"""
 
 def _strip_nul_bytes(body: str, symbol: str, logger: LoggerLike) -> str:
     if "\x00" not in body:
         return body
     count = body.count("\x00")
     logger.warning(
-        "Replaced %d NUL byte(s) in response body for symbol %s before storing in staging",
-        count,
+        "Replaced %d NUL byte(s) in response body for symbol %s before storing",        count,
         symbol,
     )
     return body.replace("\x00", "\ufffd")
@@ -130,8 +165,14 @@ class ExtractRepository:
         provider: str,
         started_at: datetime,
     ) -> None:
+        """
+        Reset symbol processing state for a batch attempt.
+
+        Previously landed API responses are intentionally preserved.
+        Staging is an ingestion audit trail and must not be deleted
+        when a batch is retried.
+        """
         with conn.transaction():
-            conn.execute(DELETE_BATCH_LANDING_SQL, (run_id, batch_no))
             for symbol in symbols:
                 conn.execute(
                     RESET_BATCH_SYMBOL_SQL,
@@ -183,12 +224,121 @@ class ExtractRepository:
         landing_id: UUID = row[0] if isinstance(row[0], UUID) else UUID(str(row[0]))
         return landing_id
 
+    def update_landing_validation(
+        self,
+        conn: psycopg.Connection[Any],
+        *,
+        landing_id: UUID,
+        outcome: ValidationOutcome,
+        failure_reason: str | None = None,
+    ) -> None:
+        safe_reason = (
+            sanitize_text(failure_reason)
+            if failure_reason is not None
+            else None
+        )
+
+        with conn.transaction():
+            result = conn.execute(
+                UPDATE_LANDING_VALIDATION_SQL,
+                (
+                    outcome.value,
+                    safe_reason,
+                    landing_id,
+                ),
+            )
+
+            if result.rowcount != 1:
+                raise RuntimeError(
+                    f"Expected to update one landing response for "
+                    f"{landing_id}, updated {result.rowcount}"
+                )
+    
+    def insert_raw_response(
+        self,
+        conn: psycopg.Connection[Any],
+        *,
+        landing_id: UUID,
+        run_id: UUID,
+        response: RawResponse,
+        has_preliminary_bar: bool,
+        purpose: str = "primary",
+    ) -> None:
+        safe_endpoint = sanitize_text(response.source_endpoint)
+        safe_params = {
+            k: sanitize_text(v)
+            for k, v in response.request_params.items()
+        }
+
+        # Validation has already succeeded before this method is called.
+        payload = parse_strict_json(response.body)
+
+        with conn.transaction():
+            conn.execute(
+                INSERT_RAW_RESPONSE_SQL,
+                (
+                    landing_id,
+                    run_id,
+                    response.provider,
+                    purpose,
+                    response.symbol,
+                    safe_endpoint,
+                    Jsonb(safe_params),
+                    response.http_status,
+                    response.fetched_at,
+                    has_preliminary_bar,
+                    Jsonb(payload),
+                ),
+            )
+
+    def insert_quarantine_response(
+        self,
+        conn: psycopg.Connection[Any],
+        *,
+        landing_id: UUID,
+        run_id: UUID,
+        response: RawResponse,
+        failure_reason: str,
+        logger: LoggerLike | None = None,
+    ) -> None:
+        log = logger or _LOGGER
+
+        safe_endpoint = sanitize_text(response.source_endpoint)
+        safe_params = {
+            k: sanitize_text(v)
+            for k, v in response.request_params.items()
+        }
+        safe_reason = sanitize_text(failure_reason)
+        clean_body = _strip_nul_bytes(
+            response.body,
+            response.symbol,
+            log,
+        )
+
+        with conn.transaction():
+            conn.execute(
+                INSERT_QUARANTINE_SQL,
+                (
+                    landing_id,
+                    run_id,
+                    response.provider,
+                    response.symbol,
+                    safe_endpoint,
+                    Jsonb(safe_params),
+                    response.http_status,
+                    response.fetched_at,
+                    safe_reason,
+                    clean_body,
+                ),
+            )
+    
     def update_symbol_status(
         self,
         conn: psycopg.Connection[Any],
         *,
         run_id: UUID,
         symbol: str,
+        rows_extracted: int | None = None,
         status: SymbolRunStatus,
         ended_at: datetime,
         error_type: str | None = None,
@@ -200,6 +350,7 @@ class ExtractRepository:
                 UPDATE_SYMBOL_STATUS_SQL,
                 (
                     status.value,
+                    rows_extracted,
                     error_type,
                     safe_message,
                     ended_at,

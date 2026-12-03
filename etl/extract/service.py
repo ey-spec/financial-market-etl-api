@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
-
 import httpx
 import psycopg
 
@@ -22,7 +21,7 @@ from etl.extract.rate_limit import ProviderRateLimiters
 from etl.extract.repository import ExtractRepository, SymbolRunStatus
 from etl.extract.retry import call_with_retry
 from etl.logging_setup import get_stage_logger, sanitize_text
-from etl.payloads.base import ResponseCategory
+from etl.payloads.base import ResponseCategory, ValidationOutcome
 from etl.payloads.registry import PayloadRulesRegistry
 
 RETRYABLE_HTTP_EXCEPTIONS: tuple[type[Exception], ...] = (
@@ -136,7 +135,7 @@ def extract_batch(
 
         chunks = split_date_chunks(fetch_range.start_date, fetch_range.end_date)
         symbol_terminal_status: SymbolRunStatus | None = None
-
+        symbol_rows_extracted = 0
         for chunk in chunks:
 
             def attempt_call(
@@ -182,6 +181,7 @@ def extract_batch(
                     conn,
                     run_id=run_id,
                     symbol=symbol,
+                    rows_extracted=symbol_rows_extracted,
                     status=SymbolRunStatus.FAILED,
                     ended_at=now(),
                     error_type=err_type,
@@ -190,52 +190,179 @@ def extract_batch(
                 symbol_terminal_status = SymbolRunStatus.FAILED
                 break
 
-            bar_dates = rules.bar_dates(symbol, response.http_status, response.body)
-            preliminary = has_preliminary_bar(bar_dates, schedule, trading_days, now())
-            repo.insert_landing_response(
-                conn,
-                run_id=run_id,
-                batch_no=batch_no,
-                response=response,
-                has_preliminary_bar=preliminary,
-                purpose="primary",
-                logger=sym_log,
-            )
-            responses_landed += 1
+            auth_error_message: str | None = None
+            with conn.transaction():
+                bar_dates = rules.bar_dates(
+                    symbol,
+                    response.http_status,
+                    response.body,
+                )
+                preliminary = has_preliminary_bar(
+                    bar_dates,
+                    schedule,
+                    trading_days,
+                    now(),
+                )
 
-            category = rules.classify(symbol, response.http_status, response.body)
-            if category is ResponseCategory.AUTH_ERROR:
-                err_msg = f"Authentication failed with HTTP {response.http_status}"
-                sym_log.error(err_msg)
+                landing_id = repo.insert_landing_response(
+                    conn,
+                    run_id=run_id,
+                    batch_no=batch_no,
+                    response=response,
+                    has_preliminary_bar=preliminary,
+                    purpose="primary",
+                    logger=sym_log,
+                )
+                responses_landed += 1
+
+                validation = rules.validate(
+                    symbol,
+                    response.http_status,
+                    response.body,
+                )
+
+                validation_outcome = (
+                    ValidationOutcome.VALID
+                    if validation.valid
+                    else ValidationOutcome.INVALID
+                )
+
+                repo.update_landing_validation(
+                    conn,
+                    landing_id=landing_id,
+                    outcome=validation_outcome,
+                    failure_reason=validation.failure_reason,
+                )
+
+                category = rules.classify(
+                    symbol,
+                    response.http_status,
+                    response.body,
+                )
+
+                accepted_category = category in (
+                    ResponseCategory.OK,
+                    ResponseCategory.NO_DATA,
+                )
+
+                if category is ResponseCategory.AUTH_ERROR:
+                    err_msg = (
+                        validation.failure_reason
+                        or f"Authentication failed with HTTP {response.http_status}"
+                    )
+
+                    repo.insert_quarantine_response(
+                        conn,
+                        landing_id=landing_id,
+                        run_id=run_id,
+                        response=response,
+                        failure_reason=err_msg,
+                        logger=sym_log,
+                    )
+
+                    repo.update_symbol_status(
+                        conn,
+                        run_id=run_id,
+                        symbol=symbol,
+                        status=SymbolRunStatus.FAILED,
+                        ended_at=now(),
+                        error_type="AuthenticationError",
+                        error_message=err_msg,
+                    )
+
+                    auth_error_message = (
+                        f"Authentication failed for provider '{provider}' "
+                        f"(HTTP {response.http_status})"
+                    )
+                    symbol_terminal_status = SymbolRunStatus.FAILED
+
+                if not accepted_category:
+                    err_msg = (
+                        validation.failure_reason
+                        or f"Provider returned {category.value} "
+                        f"(HTTP {response.http_status})"
+                    )
+
+                    repo.insert_quarantine_response(
+                        conn,
+                        landing_id=landing_id,
+                        run_id=run_id,
+                        response=response,
+                        failure_reason=err_msg,
+                        logger=sym_log,
+                    )
+
+                    repo.update_symbol_status(
+                        conn,
+                        run_id=run_id,
+                        symbol=symbol,
+                        status=SymbolRunStatus.FAILED,
+                        ended_at=now(),
+                        error_type=f"HTTP_{response.http_status}",
+                        error_message=err_msg,
+                    )
+
+                    symbol_terminal_status = SymbolRunStatus.FAILED
+                    break
+
+                if not validation.valid:
+                    err_msg = (
+                        validation.failure_reason
+                        or "Payload validation failed"
+                    )
+
+                    repo.insert_quarantine_response(
+                        conn,
+                        landing_id=landing_id,
+                        run_id=run_id,
+                        response=response,
+                        failure_reason=err_msg,
+                        logger=sym_log,
+                    )
+
+                    repo.update_symbol_status(
+                        conn,
+                        run_id=run_id,
+                        symbol=symbol,
+                        status=SymbolRunStatus.QUARANTINED,
+                        ended_at=now(),
+                        error_type="PayloadValidationError",
+                        error_message=err_msg,
+                    )
+
+                    symbol_terminal_status = SymbolRunStatus.QUARANTINED
+                    break
+
+                # Valid OK or NO_DATA response: persist parsed JSON to raw.
+                repo.insert_raw_response(
+                    conn,
+                    landing_id=landing_id,
+                    run_id=run_id,
+                    response=response,
+                    has_preliminary_bar=preliminary,
+                    purpose="primary",
+                )
+                
+                symbol_rows_extracted += int(validation.row_count or 0)
+
+            if auth_error_message is not None:
+                raise AuthenticationError(auth_error_message)
+
+            if symbol_terminal_status is None:
                 repo.update_symbol_status(
                     conn,
                     run_id=run_id,
                     symbol=symbol,
-                    status=SymbolRunStatus.FAILED,
+                    status=SymbolRunStatus.SUCCESS,
+                    rows_extracted=symbol_rows_extracted,
                     ended_at=now(),
-                    error_type="AuthenticationError",
-                    error_message=err_msg,
                 )
-                raise AuthenticationError(
-                    f"Authentication failed for provider '{provider}' (HTTP {response.http_status})"
-                )
+                final_status = SymbolRunStatus.SUCCESS
+            else:
+                final_status = symbol_terminal_status
 
-            if category not in (ResponseCategory.OK, ResponseCategory.NO_DATA):
-                err_msg = f"Provider returned {category.value} (HTTP {response.http_status})"
-                sym_log.error(err_msg)
-                repo.update_symbol_status(
-                    conn,
-                    run_id=run_id,
-                    symbol=symbol,
-                    status=SymbolRunStatus.FAILED,
-                    ended_at=now(),
-                    error_type=f"HTTP_{response.http_status}",
-                    error_message=err_msg,
-                )
-                symbol_terminal_status = SymbolRunStatus.FAILED
-                break
+            symbol_statuses[symbol] = final_status
 
-        symbol_statuses[symbol] = symbol_terminal_status or SymbolRunStatus.PENDING
 
     if api_calls_made > 0:
         sleep(float(provider_cfg.batch_pause_seconds))
