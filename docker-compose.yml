@@ -1,3 +1,28 @@
+x-airflow-common: &airflow-common
+  image: financial-market-airflow:latest
+  build:
+    context: .
+    dockerfile: docker/airflow/Dockerfile
+  env_file: .env
+  environment:
+    # Make the ETL code reach the ETL DB through the compose network (overrides the localhost values in .env)
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: "5432"
+    # Airflow settings
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@airflow-postgres:5432/${AIRFLOW_DB_NAME}
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY}
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__API__AUTH_BACKENDS: airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./logs:/opt/airflow/logs
+  depends_on:
+    postgres:
+      condition: service_healthy
+    airflow-postgres:
+      condition: service_healthy
+
 services:
   postgres:
     image: postgres:16
@@ -16,8 +41,62 @@ services:
       timeout: 5s
       retries: 10
 
+  # Airflow's own metadata DB: separate from the ETL database
+  airflow-postgres:
+    image: postgres:16
+    container_name: airflow-postgres
+    environment:
+      POSTGRES_DB: ${AIRFLOW_DB_NAME}
+      POSTGRES_USER: ${AIRFLOW_DB_USER}
+      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD}
+    volumes:
+      - airflow_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AIRFLOW_DB_USER} -d ${AIRFLOW_DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Runs once: creates the metadata tables and the admin user
+  airflow-init:
+    <<: *airflow-common
+    container_name: airflow-init
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db migrate &&
+        airflow users create --username "${AIRFLOW_ADMIN_USER}" --password "${AIRFLOW_ADMIN_PASSWORD}" --firstname Admin --lastname User --role Admin --email admin@example.com || true
+    restart: "no"
+
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: airflow-webserver
+    command: webserver
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      airflow-postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: airflow-scheduler
+    command: scheduler
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      airflow-postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   etl_pgdata:
-
-  # docker run --name etl-postgres -e POSTGRES_PASSWORD=... -e POSTGRES_DB -p 127.0.0.1:5433:5432 -v etl_pgdata:... -d postgres:16
-  #every 5 seconds Docker runs pg_isready (a small tool that asks "are you accepting connections?") and marks the container healthy once it says yes. Later, Airflow and your migration runner will wait for this status before starting
+  airflow_pgdata:
