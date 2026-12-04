@@ -1,0 +1,131 @@
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date
+from typing import Any
+from uuid import UUID
+
+import pandas as pd
+import psycopg
+
+from etl.config import Settings
+from etl.logging_setup import get_stage_logger
+from etl.transform.cleaning import clean_bars
+from etl.transform.metrics import compute_metrics
+from etl.transform.parsers import ParserRegistry
+from etl.transform.repository import RawPayload, TransformRepository
+
+
+@dataclass(frozen=True)
+class SymbolTransformResult:
+    rows_parsed: int
+    rows_staged: int
+    rows_rejected: int
+    duplicates_removed: int
+
+
+@dataclass(frozen=True)
+class BatchTransformResult:
+    run_id: UUID
+    batch_no: int
+    rows_staged: int
+    symbol_results: dict[str, SymbolTransformResult]
+
+
+def transform_batch(
+    conn: psycopg.Connection[Any],
+    settings: Settings,
+    run_id: UUID,
+    batch_no: int,
+    symbols: Sequence[str],
+    *,
+    parsers: ParserRegistry | None = None,
+    repository: TransformRepository | None = None,
+) -> BatchTransformResult:
+    ordered_symbols = list(dict.fromkeys(symbols))
+    registry = parsers or ParserRegistry.default()
+    repo = repository or TransformRepository()
+
+    # 1. Read: only validated raw responses of this run (never in-memory API data)
+    payloads = repo.fetch_raw_payloads(conn, run_id, ordered_symbols)
+    parsed_by_symbol = _parse_payloads(payloads, registry)
+
+    # 2. Clean each symbol, so the counters stay per symbol
+    cleaned: dict[str, pd.DataFrame] = {}
+    results: dict[str, tuple[int, int, int]] = {}  # symbol -> (rows_parsed, rejected, duplicates)
+    for symbol, frames in parsed_by_symbol.items():
+        parsed = pd.concat(frames, ignore_index=True)
+        outcome = clean_bars(parsed)
+        cleaned[symbol] = outcome.rows
+        results[symbol] = (len(parsed), outcome.rows_rejected, outcome.duplicates_removed)
+
+    new_rows = _concat_non_empty(list(cleaned.values()))
+    staged = _compute_staged_rows(conn, settings, repo, ordered_symbols, new_rows)
+
+    # 3. Write: staging rows first, then the counters
+    repo.replace_staging_rows(conn, run_id, ordered_symbols, staged)
+
+    symbol_results: dict[str, SymbolTransformResult] = {}
+    for symbol, (rows_parsed, rows_rejected, duplicates_removed) in results.items():
+        repo.set_transform_counters(conn, run_id, symbol, rows_rejected=rows_rejected, duplicates_removed=duplicates_removed)
+        staged_count = int((staged["symbol"] == symbol).sum()) if not staged.empty else 0
+        symbol_results[symbol] = SymbolTransformResult(rows_parsed, staged_count, rows_rejected, duplicates_removed)
+        get_stage_logger(__name__, run_id=str(run_id), stage="transform", symbol=symbol).info(
+            "Transformed %s: parsed=%d staged=%d rejected=%d duplicates=%d", symbol, rows_parsed, staged_count, rows_rejected, duplicates_removed
+        )
+
+    return BatchTransformResult(run_id=run_id, batch_no=batch_no, rows_staged=len(staged), symbol_results=symbol_results)
+
+
+def _parse_payloads(payloads: Sequence[RawPayload], registry: ParserRegistry) -> dict[str, list[pd.DataFrame]]:
+    parsed_by_symbol: dict[str, list[pd.DataFrame]] = defaultdict(list)
+    for item in payloads:
+        frame = registry.for_provider(item.provider).parse(item.symbol, item.payload)
+        frame["fetched_at"] = item.fetched_at
+        frame["is_preliminary"] = _preliminary_flags(frame, item.has_preliminary_bar)
+        parsed_by_symbol[item.symbol].append(frame)
+    return parsed_by_symbol
+
+
+def _preliminary_flags(frame: pd.DataFrame, has_preliminary_bar: bool) -> pd.Series:
+    # Defined per response: only its latest trade date can be the unfinished bar
+    if not has_preliminary_bar or frame.empty:
+        return pd.Series(False, index=frame.index)
+    return frame["trade_date"] == frame["trade_date"].max()
+
+
+def _compute_staged_rows(
+    conn: psycopg.Connection[Any],
+    settings: Settings,
+    repo: TransformRepository,
+    symbols: Sequence[str],
+    new_rows: pd.DataFrame,
+) -> pd.DataFrame:
+    if new_rows.empty:
+        return new_rows.assign(row_origin=pd.Series(dtype="object"))
+
+    earliest_new: dict[str, date] = new_rows.groupby("symbol")["trade_date"].min().to_dict()
+    existing = repo.fetch_existing_dates(conn, earliest_new)
+    lookback = repo.fetch_lookback(conn, earliest_new, settings.lookback_rows)
+    baselines = repo.fetch_baseline_closes(conn, symbols, settings.start_date)
+
+    # A date that is already loaded is a revision of that row; anything else is new
+    is_existing = [(s, d) in existing for s, d in zip(new_rows["symbol"], new_rows["trade_date"], strict=True)]
+    new_rows = new_rows.assign(row_origin=["recalculated" if flag else "new" for flag in is_existing])
+
+    # Lookback rows only feed the rolling windows; with no row_origin they are dropped again below
+    combined = new_rows if lookback.empty else pd.concat([lookback.assign(row_origin=None), new_rows], ignore_index=True)
+
+    with_metrics = compute_metrics(
+        combined,
+        short=settings.metric_window_short,
+        long=settings.metric_window_long,
+        start_date=settings.start_date,
+        baseline_closes=baselines,
+    )
+    return with_metrics[with_metrics["row_origin"].notna()].reset_index(drop=True)
+
+
+def _concat_non_empty(frames: list[pd.DataFrame]) -> pd.DataFrame:
+    non_empty = [f for f in frames if not f.empty]
+    return pd.concat(non_empty, ignore_index=True) if non_empty else pd.DataFrame()
