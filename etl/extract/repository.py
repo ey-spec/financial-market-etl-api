@@ -144,7 +144,13 @@ def _strip_nul_bytes(
 
     return body.replace("\x00", "\ufffd")
 
-
+def _require_one_row(rowcount: int, action: str, run_id: UUID, symbol: str) -> None:
+    if rowcount != 1:
+        raise RuntimeError(
+            f"{action} expected to update one pipeline_run_symbols row "
+            f"for run {run_id} symbol {symbol}, updated {rowcount}"
+        )
+        
 class ExtractRepository:
     def fetch_watermarks(
         self,
@@ -207,7 +213,7 @@ class ExtractRepository:
         """
         with conn.transaction():
             for symbol in symbols:
-                conn.execute(
+                result = conn.execute(
                     RESET_BATCH_SYMBOL_SQL,
                     (
                         SymbolRunStatus.PENDING.value,
@@ -218,6 +224,7 @@ class ExtractRepository:
                         symbol,
                     ),
                 )
+                _require_one_row(result.rowcount, "reset_batch", run_id, symbol)
 
     def insert_landing_response(
         self,
@@ -407,7 +414,7 @@ class ExtractRepository:
         )
 
         with conn.transaction():
-            conn.execute(
+            result = conn.execute(
                 UPDATE_SYMBOL_STATUS_SQL,
                 (
                     status.value,
@@ -419,3 +426,4 @@ class ExtractRepository:
                     symbol,
                 ),
             )
+            _require_one_row(result.rowcount, "update_symbol_status", run_id, symbol)

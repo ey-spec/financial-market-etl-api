@@ -106,16 +106,24 @@ def _compute_staged_rows(
         return new_rows.assign(row_origin=pd.Series(dtype="object"))
 
     earliest_new: dict[str, date] = {str(symbol): first for symbol, first in new_rows.groupby("symbol")["trade_date"].min().items()}
+    latest_new: dict[str, date] = {str(symbol): last for symbol, last in new_rows.groupby("symbol")["trade_date"].max().items()}
     existing = repo.fetch_existing_dates(conn, earliest_new)
     lookback = repo.fetch_lookback(conn, earliest_new, settings.lookback_rows)
+    following = repo.fetch_following(conn, earliest_new, latest_new, settings.lookback_rows)
     baselines = repo.fetch_baseline_closes(conn, symbols, settings.start_date)
 
     # A date that is already loaded is a revision of that row; anything else is new
     is_existing = [(s, d) in existing for s, d in zip(new_rows["symbol"], new_rows["trade_date"], strict=True)]
     new_rows = new_rows.assign(row_origin=["recalculated" if flag else "new" for flag in is_existing])
 
+    # Loaded rows after the new ones keep stale metrics, so they are staged again; rows already in this batch are not repeated
+    new_keys = set(zip(new_rows["symbol"], new_rows["trade_date"], strict=True))
+    already_staged = pd.Series([(s, d) in new_keys for s, d in zip(following["symbol"], following["trade_date"], strict=True)], index=following.index, dtype=bool)
+    following = following[~already_staged].assign(row_origin="recalculated")
+
     # Lookback rows only feed the rolling windows; with no row_origin they are dropped again below
-    combined = new_rows if lookback.empty else pd.concat([lookback.assign(row_origin=None), new_rows], ignore_index=True)
+    parts = [lookback.assign(row_origin=None), new_rows, following]
+    combined = pd.concat([part for part in parts if not part.empty], ignore_index=True)
 
     with_metrics = compute_metrics(
         combined,

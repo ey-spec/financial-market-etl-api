@@ -28,6 +28,20 @@ FROM raw.raw_responses
 WHERE run_id = %s AND purpose = 'primary' AND symbol = ANY(%s)
 ORDER BY symbol, fetched_at
 """
+FETCH_FOLLOWING_SQL = """
+SELECT symbol, trade_date, open, high, low, close, adjusted_close, volume, has_missing_values, is_preliminary
+FROM (
+    SELECT s.symbol, f.*,
+           count(*) FILTER (WHERE f.trade_date > b.last_date)
+               OVER (PARTITION BY f.symbol_id ORDER BY f.trade_date) AS rows_after_last
+    FROM analytics.fact_daily_prices f
+    JOIN analytics.dim_symbol s ON s.symbol_id = f.symbol_id
+    JOIN unnest(%s::text[], %s::date[], %s::date[]) AS b(symbol, first_date, last_date) ON b.symbol = s.symbol
+    WHERE f.trade_date > b.first_date
+) ranked
+WHERE rows_after_last <= %s
+ORDER BY symbol, trade_date
+"""
 
 FETCH_LOOKBACK_SQL = """
 SELECT symbol, trade_date, open, high, low, close, adjusted_close, volume, has_missing_values, is_preliminary
@@ -92,6 +106,20 @@ class TransformRepository:
             return _lookback_frame([])
         params = (list(before), list(before.values()), rows)
         return _lookback_frame(conn.execute(FETCH_LOOKBACK_SQL, params).fetchall())
+
+    def fetch_following(
+        self,
+        conn: psycopg.Connection[Any],
+        first_dates: Mapping[str, date],
+        last_dates: Mapping[str, date],
+        rows: int,
+    ) -> pd.DataFrame:
+        """Loaded rows after each symbol's earliest new date: all up to its latest new date, then the next `rows` ones."""
+        if not first_dates:
+            return _lookback_frame([])
+        symbols = list(first_dates)
+        params = (symbols, [first_dates[s] for s in symbols], [last_dates[s] for s in symbols], rows)
+        return _lookback_frame(conn.execute(FETCH_FOLLOWING_SQL, params).fetchall())
 
     def fetch_existing_dates(self, conn: psycopg.Connection[Any], since: Mapping[str, date]) -> set[tuple[str, date]]:
         if not since:

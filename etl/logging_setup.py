@@ -62,18 +62,15 @@ class StageLoggerAdapter(logging.LoggerAdapter[logging.Logger]):
 def configure_logging(level: int = logging.INFO) -> None:
     root = logging.getLogger()
     if not root.handlers:
-        handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter(LOG_FORMAT))
-        root.addHandler(handler)
-    else:
-        for existing_handler in root.handlers:
-            existing_handler.setFormatter(logging.Formatter(LOG_FORMAT))
+        root.addHandler(logging.StreamHandler())
 
-    for target in (root, logging.getLogger("etl")):
-        if not any(isinstance(f, RunContextFilter) for f in target.filters):
-            target.addFilter(RunContextFilter())
-        if not any(isinstance(f, SecretRedactingFilter) for f in target.filters):
-            target.addFilter(SecretRedactingFilter())
+    # Filters sit on the handlers, because a logger-level filter does not see records from child loggers
+    for handler in root.handlers:
+        handler.setFormatter(logging.Formatter(LOG_FORMAT))
+        if not any(isinstance(f, RunContextFilter) for f in handler.filters):
+            handler.addFilter(RunContextFilter())
+        if not any(isinstance(f, SecretRedactingFilter) for f in handler.filters):
+            handler.addFilter(SecretRedactingFilter())
 
     root.setLevel(level)
     logging.getLogger("httpx").setLevel(logging.WARNING)
