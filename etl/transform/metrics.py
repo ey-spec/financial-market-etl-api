@@ -59,5 +59,5 @@ def _rolling(values: pd.Series, symbols: pd.Series, window: int, how: str) -> pd
 def _resolve_baselines(ordered: pd.DataFrame, start_date: date, provided: Mapping[str, float]) -> dict[str, float]:
     # Baseline from the database (E2 decision) wins; otherwise the first row on or after start_date in this frame
     after_start = ordered[ordered["trade_date"] >= start_date]
-    from_frame = after_start.groupby("symbol")["close"].first().to_dict()
+    from_frame = {str(symbol): float(close) for symbol, close in after_start.groupby("symbol")["close"].first().items()}
     return {**from_frame, **provided}

@@ -129,8 +129,8 @@ def _lookback_frame(rows: Sequence[Sequence[Any]]) -> pd.DataFrame:
 def _staging_records(run_id: UUID, rows: pd.DataFrame) -> list[tuple[Any, ...]]:
     if rows.empty:
         return []
-    prepared = rows.assign(run_id=run_id).round(SCALES)[list(STAGING_COLUMNS)]
-    prepared = rows.assign(run_id=run_id).round(SCALES)[list(STAGING_COLUMNS)]
+    # run_id is not a DataFrame column: it is the same for every row, so it is added to each record below
+    prepared = rows.round(SCALES)[list(STAGING_COLUMNS[1:])]
     # NaN would be written as the number 'NaN'; it has to reach the database as NULL
     prepared = prepared.astype(object).where(prepared.notna(), None)
-    return list(prepared.itertuples(index=False, name=None))
+    return [(run_id, *row) for row in prepared.itertuples(index=False, name=None)]
