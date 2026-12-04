@@ -1,0 +1,1 @@
+GRANT DELETE ON ops.quality_results TO etl_writer;
