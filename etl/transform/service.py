@@ -91,7 +91,8 @@ def _preliminary_flags(frame: pd.DataFrame, has_preliminary_bar: bool) -> pd.Ser
     # Defined per response: only its latest trade date can be the unfinished bar
     if not has_preliminary_bar or frame.empty:
         return pd.Series(False, index=frame.index)
-    return frame["trade_date"] == frame["trade_date"].max()
+    flags: pd.Series = frame["trade_date"] == frame["trade_date"].max()
+    return flags
 
 
 def _compute_staged_rows(
@@ -104,7 +105,7 @@ def _compute_staged_rows(
     if new_rows.empty:
         return new_rows.assign(row_origin=pd.Series(dtype="object"))
 
-    earliest_new: dict[str, date] = new_rows.groupby("symbol")["trade_date"].min().to_dict()
+    earliest_new: dict[str, date] = {str(symbol): first for symbol, first in new_rows.groupby("symbol")["trade_date"].min().items()}
     existing = repo.fetch_existing_dates(conn, earliest_new)
     lookback = repo.fetch_lookback(conn, earliest_new, settings.lookback_rows)
     baselines = repo.fetch_baseline_closes(conn, symbols, settings.start_date)
