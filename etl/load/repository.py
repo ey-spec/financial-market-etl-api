@@ -83,6 +83,8 @@ SET rows_inserted = %s,
     rows_unchanged = %s,
     rows_loaded = %s,
     rows_recalculated = %s,
+    status = CASE WHEN status = 'pending' THEN 'success' ELSE status END,
+    ended_at = COALESCE(ended_at, now()),
     updated_at = now()
 WHERE run_id = %s AND symbol = %s
 """

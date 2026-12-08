@@ -20,7 +20,7 @@ class PayloadParser(ABC):
     def parse(self, symbol: str, payload: Any) -> pd.DataFrame:
         records = [self._to_record(symbol, bar) for bar in self.extract_bars(payload)]
         frame = pd.DataFrame(records, columns=list(PARSED_COLUMNS))
-        return frame.astype({**{col: "float64" for col in PRICE_COLUMNS}, "volume": "Int64"})
+        return frame.astype({**{col: "float64" for col in PRICE_COLUMNS}, "volume": "float64"})
 
     def _to_record(self, symbol: str, bar: dict[str, Any]) -> dict[str, Any]:
         record: dict[str, Any] = {
