@@ -28,7 +28,7 @@ class RollingRateLimiter:
         self._lock = threading.Lock()
 
     def _evict_expired(self, now: float) -> None:
-        while self._timestamps and (now - self._timestamps[0]) >= self._window_seconds:
+        while self._timestamps and (self._timestamps[0] + self._window_seconds) <= now:
             self._timestamps.popleft()
 
     def seconds_until_next_window(self) -> float:
@@ -50,10 +50,12 @@ class RollingRateLimiter:
                 if len(self._timestamps) < self._max_calls:
                     self._timestamps.append(now)
                     return total_waited
-                wait = max(0.0, (self._timestamps[0] + self._window_seconds) - now)
+                wait = (self._timestamps[0] + self._window_seconds) - now
                 if wait > 0:
                     self._sleep(wait)
                     total_waited += wait
+                else:
+                    self._timestamps.popleft()
 
 
 class ProviderRateLimiters:

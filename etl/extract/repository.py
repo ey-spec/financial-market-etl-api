@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
@@ -22,6 +23,16 @@ class SymbolRunStatus(StrEnum):
     FAILED = "failed"
     QUARANTINED = "quarantined"
     DEFERRED = "deferred"
+
+
+@dataclass(frozen=True)
+class LandedResponse:
+    landing_id: UUID
+    response: RawResponse
+    purpose: str
+    has_preliminary_bar: bool
+    validation_status: str
+    failure_reason: str | None
 
 
 FETCH_WATERMARKS_SQL = """
@@ -122,6 +133,15 @@ INSERT INTO raw.quarantine (
     response_body
 )
 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+ON CONFLICT (landing_id) DO NOTHING
+"""
+
+FETCH_BATCH_LANDING_SQL = """
+SELECT landing_id, provider, purpose, symbol, source_endpoint, request_params,
+       http_status, fetched_at, has_preliminary_bar, body, validation_status, failure_reason
+FROM staging.stg_api_responses
+WHERE run_id = %s AND batch_no = %s AND validation_status = ANY(%s)
+ORDER BY created_at, fetched_at
 """
 
 
@@ -152,6 +172,53 @@ def _require_one_row(rowcount: int, action: str, run_id: UUID, symbol: str) -> N
         )
         
 class ExtractRepository:
+    def fetch_batch_landing_responses(
+        self,
+        conn: psycopg.Connection[Any],
+        run_id: UUID,
+        batch_no: int,
+        statuses: Sequence[str] = ("pending", "valid", "invalid"),
+    ) -> list[LandedResponse]:
+        rows = conn.execute(FETCH_BATCH_LANDING_SQL, (run_id, batch_no, list(statuses))).fetchall()
+        results: list[LandedResponse] = []
+        for r in rows:
+            landing_id = r[0] if isinstance(r[0], UUID) else UUID(str(r[0]))
+            req_params = dict(r[5]) if isinstance(r[5], dict) else {}
+            resp = RawResponse(
+                provider=str(r[1]),
+                symbol=str(r[3]),
+                source_endpoint=str(r[4]),
+                request_params={str(k): str(v) for k, v in req_params.items()},
+                http_status=int(r[6]),
+                body=str(r[9]),
+                fetched_at=r[7],
+            )
+            results.append(
+                LandedResponse(
+                    landing_id=landing_id,
+                    response=resp,
+                    purpose=str(r[2]),
+                    has_preliminary_bar=bool(r[8]),
+                    validation_status=str(r[10]),
+                    failure_reason=str(r[11]) if r[11] is not None else None,
+                )
+            )
+        return results
+
+    def fetch_batch_symbol_statuses(
+        self,
+        conn: psycopg.Connection[Any],
+        run_id: UUID,
+        symbols: Sequence[str],
+    ) -> dict[str, SymbolRunStatus]:
+        if not symbols:
+            return {}
+        rows = conn.execute(
+            "SELECT symbol, status FROM ops.pipeline_run_symbols WHERE run_id = %s AND symbol = ANY(%s)",
+            (run_id, list(symbols)),
+        ).fetchall()
+        return {str(r[0]): SymbolRunStatus(str(r[1])) for r in rows}
+
     def fetch_watermarks(
         self,
         conn: psycopg.Connection[Any],
