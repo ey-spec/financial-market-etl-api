@@ -36,7 +36,7 @@ def main() -> None:
     symbols = [s.strip() for s in args.symbols.split(",") if s.strip()] if args.symbols else settings.symbol_list
 
     # Validate before touching the database or the API (same rules the DAG and API will use)
-    today = exchange_today(settings.schedule_map[settings.exchange_map[symbols[0]]])
+    today = exchange_today(settings.schedule_map[settings.exchange_map[settings.symbol_list[0]]])
     explicit_range = validate_ingestion_params(symbols, settings.symbol_list, args.start, args.end, today)
     mode: Mode = "backfill" if explicit_range else "incremental"
     params = {"start": args.start.isoformat(), "end": args.end.isoformat()} if explicit_range else {}
