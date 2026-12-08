@@ -28,18 +28,25 @@ FROM raw.raw_responses
 WHERE run_id = %s AND purpose = 'primary' AND symbol = ANY(%s)
 ORDER BY symbol, fetched_at
 """
+FETCH_ALL_RAW_SQL = """
+SELECT symbol, provider, fetched_at, has_preliminary_bar, payload
+FROM raw.raw_responses
+WHERE purpose = 'primary' AND symbol = ANY(%s)
+ORDER BY symbol, fetched_at
+"""
 FETCH_FOLLOWING_SQL = """
 SELECT symbol, trade_date, open, high, low, close, adjusted_close, volume, has_missing_values, is_preliminary
 FROM (
     SELECT s.symbol, f.*,
+           b.max_rows,
            count(*) FILTER (WHERE f.trade_date > b.last_date)
                OVER (PARTITION BY f.symbol_id ORDER BY f.trade_date) AS rows_after_last
     FROM analytics.fact_daily_prices f
     JOIN analytics.dim_symbol s ON s.symbol_id = f.symbol_id
-    JOIN unnest(%s::text[], %s::date[], %s::date[]) AS b(symbol, first_date, last_date) ON b.symbol = s.symbol
+    JOIN unnest(%s::text[], %s::date[], %s::date[], %s::int[]) AS b(symbol, first_date, last_date, max_rows) ON b.symbol = s.symbol
     WHERE f.trade_date > b.first_date
 ) ranked
-WHERE rows_after_last <= %s
+WHERE max_rows < 0 OR rows_after_last <= max_rows
 ORDER BY symbol, trade_date
 """
 
@@ -65,7 +72,7 @@ WHERE f.trade_date >= b.since_date
 """
 
 FETCH_BASELINES_SQL = """
-SELECT DISTINCT ON (s.symbol) s.symbol, f.close
+SELECT DISTINCT ON (s.symbol) s.symbol, f.trade_date, f.close
 FROM analytics.fact_daily_prices f
 JOIN analytics.dim_symbol s ON s.symbol_id = f.symbol_id
 WHERE s.symbol = ANY(%s) AND f.trade_date >= %s
@@ -85,6 +92,15 @@ SET rows_rejected = %s, duplicates_removed = %s, updated_at = now()
 WHERE run_id = %s AND symbol = %s
 """
 
+SET_REPROCESS_SYMBOL_SQL = """
+UPDATE ops.pipeline_run_symbols
+SET rows_extracted = %s,
+    status = COALESCE(%s, status),
+    ended_at = CASE WHEN %s IS NOT NULL THEN now() ELSE ended_at END,
+    updated_at = now()
+WHERE run_id = %s AND symbol = %s
+"""
+
 
 @dataclass(frozen=True)
 class RawPayload:
@@ -100,6 +116,12 @@ class TransformRepository:
         rows = conn.execute(FETCH_RAW_SQL, (run_id, list(symbols))).fetchall()
         return [RawPayload(str(r[0]), str(r[1]), r[2], bool(r[3]), r[4]) for r in rows]
 
+    def fetch_all_raw_payloads(self, conn: psycopg.Connection[Any], symbols: Sequence[str]) -> list[RawPayload]:
+        if not symbols:
+            return []
+        rows = conn.execute(FETCH_ALL_RAW_SQL, (list(symbols),)).fetchall()
+        return [RawPayload(str(r[0]), str(r[1]), r[2], bool(r[3]), r[4]) for r in rows]
+
     def fetch_lookback(self, conn: psycopg.Connection[Any], before: Mapping[str, date], rows: int) -> pd.DataFrame:
         """Last `rows` loaded rows per symbol that are older than that symbol's earliest new date."""
         if not before:
@@ -113,12 +135,15 @@ class TransformRepository:
         first_dates: Mapping[str, date],
         last_dates: Mapping[str, date],
         rows: int,
+        *,
+        unlimited_symbols: set[str] | frozenset[str] = frozenset(),
     ) -> pd.DataFrame:
-        """Loaded rows after each symbol's earliest new date: all up to its latest new date, then the next `rows` ones."""
+        """Loaded rows after each symbol's earliest new date: all up to its latest new date, then the next `rows` ones (or all if baseline changed)."""
         if not first_dates:
             return _lookback_frame([])
         symbols = list(first_dates)
-        params = (symbols, [first_dates[s] for s in symbols], [last_dates[s] for s in symbols], rows)
+        limits = [-1 if s in unlimited_symbols else rows for s in symbols]
+        params = (symbols, [first_dates[s] for s in symbols], [last_dates[s] for s in symbols], limits)
         return _lookback_frame(conn.execute(FETCH_FOLLOWING_SQL, params).fetchall())
 
     def fetch_existing_dates(self, conn: psycopg.Connection[Any], since: Mapping[str, date]) -> set[tuple[str, date]]:
@@ -127,11 +152,11 @@ class TransformRepository:
         rows = conn.execute(FETCH_EXISTING_DATES_SQL, (list(since), list(since.values()))).fetchall()
         return {(str(r[0]), r[1]) for r in rows}
 
-    def fetch_baseline_closes(self, conn: psycopg.Connection[Any], symbols: Sequence[str], start_date: date) -> dict[str, float]:
+    def fetch_baseline_closes(self, conn: psycopg.Connection[Any], symbols: Sequence[str], start_date: date) -> dict[str, tuple[date, float]]:
         if not symbols:
             return {}
         rows = conn.execute(FETCH_BASELINES_SQL, (list(symbols), start_date)).fetchall()
-        return {str(r[0]): float(r[1]) for r in rows}
+        return {str(r[0]): (r[1], float(r[2])) for r in rows}
 
     def replace_staging_rows(self, conn: psycopg.Connection[Any], run_id: UUID, symbols: Sequence[str], rows: pd.DataFrame) -> None:
         # Delete then insert in one transaction, so re-running a batch replaces its staging rows instead of colliding with them
@@ -146,6 +171,18 @@ class TransformRepository:
         # SET, not increment: re-running the stage must not double count
         with conn.transaction():
             conn.execute(SET_COUNTERS_SQL, (rows_rejected, duplicates_removed, run_id, symbol))
+
+    def set_reprocess_outcome(
+        self,
+        conn: psycopg.Connection[Any],
+        run_id: UUID,
+        symbol: str,
+        *,
+        rows_extracted: int,
+        status: str | None = None,
+    ) -> None:
+        with conn.transaction():
+            conn.execute(SET_REPROCESS_SYMBOL_SQL, (rows_extracted, status, status, run_id, symbol))
 
 
 def _lookback_frame(rows: Sequence[Sequence[Any]]) -> pd.DataFrame:

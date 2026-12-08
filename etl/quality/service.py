@@ -33,19 +33,34 @@ def run_quality_checks(
         log.info("Nothing was loaded, quality checks skipped")
         return QualityStatus.SKIPPED
 
-    ids = [s.symbol_id for s in symbols]
+    ids = [s.symbol_id for s in symbols if s.symbol_id is not None]
     problems = repo.fetch_row_problems(conn, run_id, ids)
     duplicates = repo.fetch_duplicate_counts(conn, ids)
     dates = repo.fetch_dates_in_run_range(conn, run_id, ids)
 
     results: list[CheckResult] = []
     for sym in symbols:
-        null_required, invalid = problems.get(sym.symbol_id, (0, 0))
+        problem_row = problems.get(sym.symbol_id, (0, 0, 0)) if sym.symbol_id is not None else (0, 0, 0)
+        null_required, invalid = problem_row[0], problem_row[1]
+        null_optional = problem_row[2] if len(problem_row) > 2 else 0
+        dup_count = duplicates.get(sym.symbol_id, 0) if sym.symbol_id is not None else 0
+        sym_dates = dates.get(sym.symbol_id, []) if sym.symbol_id is not None else []
         results.append(count_check("null_required", sym.symbol_id, null_required, f"{sym.symbol}: rows with a null required column"))
+        results.append(
+            CheckResult(
+                "null_optional",
+                QualityStatus.WARN if null_optional > 0 else QualityStatus.PASS,
+                null_optional,
+                0,
+                1,
+                f"{sym.symbol}: rows with null optional OHLCV fields",
+                sym.symbol_id,
+            )
+        )
         results.append(count_check("invalid_values", sym.symbol_id, invalid, f"{sym.symbol}: rows with price <= 0, volume < 0 or high < low"))
-        results.append(count_check("duplicate_keys", sym.symbol_id, duplicates.get(sym.symbol_id, 0), f"{sym.symbol}: repeated (symbol, trade_date) keys"))
+        results.append(count_check("duplicate_keys", sym.symbol_id, dup_count, f"{sym.symbol}: repeated (symbol, trade_date) keys"))
         results.append(_invalid_rate_check(settings, sym))
-        results.append(_missing_days_check(settings, sym, dates.get(sym.symbol_id, [])))
+        results.append(_missing_days_check(settings, sym, sym_dates))
         results.append(_row_balance_check(sym))
 
     final = overall_status(results)

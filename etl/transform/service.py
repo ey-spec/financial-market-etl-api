@@ -39,6 +39,9 @@ def transform_batch(
     batch_no: int,
     symbols: Sequence[str],
     *,
+    reprocess: bool = False,
+    source_run_id: UUID | None = None,
+    date_range: tuple[date, date] | None = None,
     parsers: ParserRegistry | None = None,
     repository: TransformRepository | None = None,
 ) -> BatchTransformResult:
@@ -46,15 +49,23 @@ def transform_batch(
     registry = parsers or ParserRegistry.default()
     repo = repository or TransformRepository()
 
-    # 1. Read: only validated raw responses of this run (never in-memory API data)
-    payloads = repo.fetch_raw_payloads(conn, run_id, ordered_symbols)
-    parsed_by_symbol = _parse_payloads(payloads, registry)
+    # 1. Read: only validated raw responses (never in-memory API data)
+    if reprocess:
+        if source_run_id is not None:
+            payloads = repo.fetch_raw_payloads(conn, source_run_id, ordered_symbols)
+        else:
+            payloads = repo.fetch_all_raw_payloads(conn, ordered_symbols)
+    else:
+        payloads = repo.fetch_raw_payloads(conn, run_id, ordered_symbols)
+    parsed_by_symbol = _parse_payloads(payloads, registry, date_range=date_range if reprocess else None)
 
     # 2. Clean each symbol, so the counters stay per symbol
     cleaned: dict[str, pd.DataFrame] = {}
     results: dict[str, tuple[int, int, int]] = {}  # symbol -> (rows_parsed, rejected, duplicates)
     for symbol, frames in parsed_by_symbol.items():
         parsed = pd.concat(frames, ignore_index=True)
+        if parsed.empty:
+            continue
         outcome = clean_bars(parsed)
         cleaned[symbol] = outcome.rows
         results[symbol] = (len(parsed), outcome.rows_rejected, outcome.duplicates_removed)
@@ -66,24 +77,43 @@ def transform_batch(
     repo.replace_staging_rows(conn, run_id, ordered_symbols, staged)
 
     symbol_results: dict[str, SymbolTransformResult] = {}
-    for symbol, (rows_parsed, rows_rejected, duplicates_removed) in results.items():
-        repo.set_transform_counters(conn, run_id, symbol, rows_rejected=rows_rejected, duplicates_removed=duplicates_removed)
+    for symbol in ordered_symbols:
+        rows_parsed, rows_rejected, duplicates_removed = results.get(symbol, (0, 0, 0))
         staged_count = int((staged["symbol"] == symbol).sum()) if not staged.empty else 0
-        symbol_results[symbol] = SymbolTransformResult(rows_parsed, staged_count, rows_rejected, duplicates_removed)
-        get_stage_logger(__name__, run_id=str(run_id), stage="transform", symbol=symbol).info(
-            "Transformed %s: parsed=%d staged=%d rejected=%d duplicates=%d", symbol, rows_parsed, staged_count, rows_rejected, duplicates_removed
-        )
+        if symbol in results:
+            repo.set_transform_counters(conn, run_id, symbol, rows_rejected=rows_rejected, duplicates_removed=duplicates_removed)
+        if reprocess:
+            if rows_parsed == 0:
+                repo.set_reprocess_outcome(conn, run_id, symbol, rows_extracted=0, status="no_new_data")
+            elif staged_count == 0:
+                repo.set_reprocess_outcome(conn, run_id, symbol, rows_extracted=rows_parsed, status="success")
+            else:
+                repo.set_reprocess_outcome(conn, run_id, symbol, rows_extracted=rows_parsed, status=None)
+        if symbol in results or reprocess:
+            symbol_results[symbol] = SymbolTransformResult(rows_parsed, staged_count, rows_rejected, duplicates_removed)
+            get_stage_logger(__name__, run_id=str(run_id), stage="transform", symbol=symbol).info(
+                "Transformed %s: parsed=%d staged=%d rejected=%d duplicates=%d", symbol, rows_parsed, staged_count, rows_rejected, duplicates_removed
+            )
 
     return BatchTransformResult(run_id=run_id, batch_no=batch_no, rows_staged=len(staged), symbol_results=symbol_results)
 
 
-def _parse_payloads(payloads: Sequence[RawPayload], registry: ParserRegistry) -> dict[str, list[pd.DataFrame]]:
+def _parse_payloads(
+    payloads: Sequence[RawPayload],
+    registry: ParserRegistry,
+    *,
+    date_range: tuple[date, date] | None = None,
+) -> dict[str, list[pd.DataFrame]]:
     parsed_by_symbol: dict[str, list[pd.DataFrame]] = defaultdict(list)
     for item in payloads:
         frame = registry.for_provider(item.provider).parse(item.symbol, item.payload)
         frame["fetched_at"] = item.fetched_at
         frame["is_preliminary"] = _preliminary_flags(frame, item.has_preliminary_bar)
-        parsed_by_symbol[item.symbol].append(frame)
+        if date_range is not None and not frame.empty:
+            start_d, end_d = date_range
+            frame = frame[(frame["trade_date"] >= start_d) & (frame["trade_date"] <= end_d)].copy()
+        if not frame.empty:
+            parsed_by_symbol[item.symbol].append(frame)
     return parsed_by_symbol
 
 
@@ -109,8 +139,24 @@ def _compute_staged_rows(
     latest_new: dict[str, date] = {str(symbol): last for symbol, last in new_rows.groupby("symbol")["trade_date"].max().items()}
     existing = repo.fetch_existing_dates(conn, earliest_new)
     lookback = repo.fetch_lookback(conn, earliest_new, settings.lookback_rows)
-    following = repo.fetch_following(conn, earliest_new, latest_new, settings.lookback_rows)
-    baselines = repo.fetch_baseline_closes(conn, symbols, settings.start_date)
+    db_baselines = repo.fetch_baseline_closes(conn, symbols, settings.start_date)
+
+    # Keep the DB baseline only when its date is strictly earlier than any new/revised row >= start_date.
+    # Otherwise an out-of-order backfill or baseline revision updates the baseline and recalculates all following rows.
+    after_start = new_rows[new_rows["trade_date"] >= settings.start_date]
+    frame_earliest_date: dict[str, date] = {
+        str(sym): dt for sym, dt in after_start.groupby("symbol")["trade_date"].min().items()
+    }
+    effective_baselines: dict[str, float] = {}
+    baseline_changed: set[str] = set()
+    for sym, (db_date, db_close) in db_baselines.items():
+        new_date = frame_earliest_date.get(sym)
+        if new_date is not None and new_date <= db_date:
+            baseline_changed.add(sym)
+        else:
+            effective_baselines[sym] = db_close
+
+    following = repo.fetch_following(conn, earliest_new, latest_new, settings.lookback_rows, unlimited_symbols=baseline_changed)
 
     # A date that is already loaded is a revision of that row; anything else is new
     is_existing = [(s, d) in existing for s, d in zip(new_rows["symbol"], new_rows["trade_date"], strict=True)]
@@ -130,7 +176,7 @@ def _compute_staged_rows(
         short=settings.metric_window_short,
         long=settings.metric_window_long,
         start_date=settings.start_date,
-        baseline_closes=baselines,
+        baseline_closes=effective_baselines,
     )
     return with_metrics[with_metrics["row_origin"].notna()].reset_index(drop=True)
 

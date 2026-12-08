@@ -40,7 +40,7 @@ def overall_status(results: Iterable[CheckResult]) -> QualityStatus:
     return QualityStatus.PASS
 
 
-def count_check(name: str, symbol_id: int, count: int, message: str) -> CheckResult:
+def count_check(name: str, symbol_id: int | None, count: int, message: str) -> CheckResult:
     """Hard rule: any occurrence fails (warn=0, fail=1)."""
     return CheckResult(name, evaluate_status(count, 0, 1), count, 0, 1, message, symbol_id)
 

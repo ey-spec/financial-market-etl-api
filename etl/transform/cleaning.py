@@ -26,6 +26,7 @@ def clean_bars(frame: pd.DataFrame) -> CleaningResult:
 
     invalid = _invalid_mask(deduped)
     rows = deduped.loc[~invalid].copy()
+    rows["volume"] = rows["volume"].astype("Int64")
     rows["has_missing_values"] = rows[list(FLAGGED_COLUMNS)].isna().any(axis=1)
     rows = rows.drop(columns="fetched_at").sort_values(["symbol", "trade_date"]).reset_index(drop=True)
 
@@ -37,5 +38,6 @@ def _invalid_mask(frame: pd.DataFrame) -> pd.Series:
     missing_close = frame["close"].isna()
     non_positive_price = (frame[list(PRICE_COLUMNS)] <= 0).any(axis=1)
     negative_volume = (frame["volume"] < 0).fillna(False).astype(bool)
+    non_integer_volume = (frame["volume"].notna() & ((frame["volume"] % 1) != 0)).astype(bool)
     high_below_low = frame["high"] < frame["low"]
-    return missing_close | non_positive_price | negative_volume | high_below_low
+    return missing_close | non_positive_price | negative_volume | non_integer_volume | high_below_low
