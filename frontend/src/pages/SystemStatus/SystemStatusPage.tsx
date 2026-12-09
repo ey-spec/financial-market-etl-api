@@ -1,5 +1,6 @@
-import { Activity, Calendar, Database, Server, Shield } from "lucide-react";
+import { Activity, Calendar, Clock, Database, Server, Shield } from "lucide-react";
 import { KpiCard } from "@/components/cards/KpiCard";
+import { PageHeader } from "@/components/common/PageHeader";
 import { CardGridSkeleton, EmptyState, ErrorState } from "@/components/common/StateViews";
 import { StatusBadge } from "@/components/status/StatusBadge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,8 +33,13 @@ export function SystemStatusPage() {
 
   return (
     <div className="space-y-6">
+      <PageHeader
+        titleLeading="System"
+        titleAccent="Status"
+        subtitle="API liveness, PostgreSQL analytics_reader readiness, provider credit usage, and watermarks"
+      />
       {/* Core Health KPIs */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <KpiCard
           label="Backend API"
           value={<StatusBadge status={data.api_status} />}
@@ -48,7 +54,7 @@ export function SystemStatusPage() {
         />
         <KpiCard
           label="DB Access Role"
-          value={<span className="font-mono text-base text-sky-400">{data.database_role}</span>}
+          value={<span className="font-mono text-base text-primary">{data.database_role}</span>}
           subtitle="Least-privilege read-only"
           icon={<Shield className="h-4 w-4" />}
         />
@@ -80,6 +86,7 @@ export function SystemStatusPage() {
           label="Last Refresh"
           value={formatRelativeAge(statusQuery.dataUpdatedAt)}
           subtitle={formatDateTimeUtc(data.checked_at)}
+          icon={<Clock className="h-4 w-4" />}
         />
       </section>
 
@@ -108,8 +115,8 @@ export function SystemStatusPage() {
                 <TableBody>
                   {data.api_usage.map((u) => (
                     <TableRow key={`${u.provider}-${u.usage_date}`}>
-                      <TableCell className="font-mono font-semibold text-sky-400">{u.provider}</TableCell>
-                      <TableCell className="font-mono">{formatDate(u.usage_date)}</TableCell>
+                      <TableCell className="font-mono font-semibold text-primary">{u.provider}</TableCell>
+                      <TableCell className="font-mono text-muted-foreground">{formatDate(u.usage_date)}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{formatNumber(u.credits_used)}</TableCell>
                       <TableCell className="font-mono text-[11px] text-muted-foreground">{formatDateTimeUtc(u.updated_at)}</TableCell>
                     </TableRow>
@@ -144,10 +151,10 @@ export function SystemStatusPage() {
                 <TableBody>
                   {data.watermarks.map((w) => (
                     <TableRow key={w.symbol}>
-                      <TableCell className="font-mono font-semibold text-sky-400">{w.symbol}</TableCell>
+                      <TableCell className="font-mono font-semibold text-primary">{w.symbol}</TableCell>
                       <TableCell className="font-mono">{w.exchange}</TableCell>
                       <TableCell className="font-mono">{w.primary_provider}</TableCell>
-                      <TableCell className="font-mono">{formatDate(w.last_loaded_date)}</TableCell>
+                      <TableCell className="font-mono text-muted-foreground">{formatDate(w.last_loaded_date)}</TableCell>
                       <TableCell className="font-mono text-[11px] text-muted-foreground">{formatDateTimeUtc(w.updated_at)}</TableCell>
                     </TableRow>
                   ))}

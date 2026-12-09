@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Lock, X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { PaginationControls } from "@/components/common/PaginationControls";
+import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/common/StateViews";
 import { StatusBadge } from "@/components/status/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -58,6 +59,11 @@ export function PipelineMonitoringPage() {
 
   return (
     <div className="space-y-6">
+      <PageHeader
+        titleLeading="Pipeline"
+        titleAccent="Monitoring"
+        subtitle="Read-only execution audit of ops.pipeline_runs and per-symbol ETL processing counters"
+      />
       {/* Filters & Read-only notice */}
       <Card>
         <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -65,8 +71,8 @@ export function PipelineMonitoringPage() {
             <CardTitle>Pipeline Execution Audit</CardTitle>
             <CardDescription>Source: ops.pipeline_runs &amp; ops.pipeline_run_symbols</CardDescription>
           </div>
-          <div className="inline-flex items-center gap-1.5 rounded border border-border bg-slate-900/70 px-2.5 py-1 text-[11px] text-slate-300">
-            <Lock className="h-3 w-3 text-slate-400" />
+          <div className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-secondary/70 px-2.5 py-1 text-[11px] text-muted-foreground">
+            <Lock className="h-3 w-3 text-primary" />
             <span>Read-only monitoring (DAG orchestration runs in Airflow)</span>
           </div>
         </CardHeader>
@@ -190,9 +196,9 @@ export function PipelineMonitoringPage() {
                       <TableRow
                         key={run.run_id}
                         onClick={() => selectRun(run.run_id)}
-                        className={`cursor-pointer ${isSelected ? "bg-sky-500/10" : ""}`}
+                        className={`cursor-pointer ${isSelected ? "bg-primary/12" : ""}`}
                       >
-                        <TableCell className="font-mono text-sky-400">{run.run_id.slice(0, 8)}…</TableCell>
+                        <TableCell className="font-mono font-semibold text-primary">{run.run_id.slice(0, 8)}…</TableCell>
                         <TableCell className="capitalize">{run.trigger_type}</TableCell>
                         <TableCell className="font-mono">{run.mode}</TableCell>
                         <TableCell>
@@ -201,8 +207,8 @@ export function PipelineMonitoringPage() {
                         <TableCell>
                           <StatusBadge status={run.quality_status} />
                         </TableCell>
-                        <TableCell className="font-mono text-[11px]">{formatDateTimeUtc(run.started_at)}</TableCell>
-                        <TableCell className="font-mono text-[11px]">{formatDateTimeUtc(run.ended_at)}</TableCell>
+                        <TableCell className="font-mono text-[11px] text-muted-foreground">{formatDateTimeUtc(run.started_at)}</TableCell>
+                        <TableCell className="font-mono text-[11px] text-muted-foreground">{formatDateTimeUtc(run.ended_at)}</TableCell>
                         <TableCell className="text-right font-mono tabular-nums">
                           {formatDurationSeconds(run.duration_seconds)}
                         </TableCell>
@@ -212,7 +218,7 @@ export function PipelineMonitoringPage() {
                           <span className={run.symbols_deferred > 0 ? "text-amber-300" : ""}>{run.symbols_deferred}</span>
                         </TableCell>
                         <TableCell className="text-right font-mono tabular-nums">{formatNumber(run.rows_extracted)}</TableCell>
-                        <TableCell className="text-right font-mono text-emerald-400 tabular-nums">{formatNumber(run.rows_loaded)}</TableCell>
+                        <TableCell className="text-right font-mono font-semibold text-emerald-400 tabular-nums">{formatNumber(run.rows_loaded)}</TableCell>
                         <TableCell className={`text-right font-mono tabular-nums ${run.rows_rejected > 0 ? "text-rose-400" : ""}`}>
                           {formatNumber(run.rows_rejected)}
                         </TableCell>
@@ -234,10 +240,10 @@ export function PipelineMonitoringPage() {
 
       {/* Run Detail Inspector */}
       {selectedRunId && (
-        <Card className="border-sky-500/40">
-          <CardHeader className="flex flex-row items-start justify-between">
+        <Card className="border-primary/45">
+          <CardHeader className="flex flex-row items-start justify-between border-b border-border/60 pb-3.5">
             <div>
-              <CardTitle>Run Details: <span className="font-mono text-sky-400">{selectedRunId}</span></CardTitle>
+              <CardTitle>Run Details: <span className="font-mono text-primary">{selectedRunId}</span></CardTitle>
               <CardDescription>
                 General execution metadata, per-symbol counters, error details, and related quality checks
               </CardDescription>
@@ -246,7 +252,7 @@ export function PipelineMonitoringPage() {
               <X className="h-4 w-4" />
             </Button>
           </CardHeader>
-          <CardContent className="space-y-6">
+          <CardContent className="space-y-6 pt-4">
             {detailQuery.isLoading ? (
               <TableSkeleton rows={5} />
             ) : detailQuery.isError ? (
@@ -254,13 +260,13 @@ export function PipelineMonitoringPage() {
             ) : detailQuery.data ? (
               <>
                 {detailQuery.data.note && (
-                  <p className="rounded border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+                  <p className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
                     {detailQuery.data.note}
                   </p>
                 )}
 
                 {detailQuery.data.run.error_message && (
-                  <div className="rounded border border-rose-500/30 bg-rose-950/20 p-3 text-xs">
+                  <div className="rounded-lg border border-rose-500/35 bg-rose-950/25 p-3 text-xs">
                     <p className="font-semibold text-rose-300">
                       Error: {detailQuery.data.run.error_type ?? "RunFailure"}
                     </p>
@@ -269,35 +275,35 @@ export function PipelineMonitoringPage() {
                 )}
 
                 <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4 lg:grid-cols-6">
-                  <div className="rounded border border-border bg-slate-950/50 p-2.5">
-                    <span className="block text-[10px] uppercase text-muted-foreground">Status</span>
+                  <div className="rounded-lg border border-border bg-surface/70 p-2.5">
+                    <span className="block text-[10px] font-semibold uppercase text-muted-foreground">Status</span>
                     <StatusBadge status={detailQuery.data.run.status} className="mt-1" />
                   </div>
-                  <div className="rounded border border-border bg-slate-950/50 p-2.5">
-                    <span className="block text-[10px] uppercase text-muted-foreground">Quality</span>
+                  <div className="rounded-lg border border-border bg-surface/70 p-2.5">
+                    <span className="block text-[10px] font-semibold uppercase text-muted-foreground">Quality</span>
                     <StatusBadge status={detailQuery.data.run.quality_status} className="mt-1" />
                   </div>
-                  <div className="rounded border border-border bg-slate-950/50 p-2.5">
-                    <span className="block text-[10px] uppercase text-muted-foreground">Inserted / Updated</span>
-                    <span className="font-mono text-slate-100">
+                  <div className="rounded-lg border border-border bg-surface/70 p-2.5">
+                    <span className="block text-[10px] font-semibold uppercase text-muted-foreground">Inserted / Updated</span>
+                    <span className="mt-1 block font-mono font-semibold text-foreground">
                       {formatNumber(detailQuery.data.run.rows_inserted)} / {formatNumber(detailQuery.data.run.rows_updated)}
                     </span>
                   </div>
-                  <div className="rounded border border-border bg-slate-950/50 p-2.5">
-                    <span className="block text-[10px] uppercase text-muted-foreground">Unchanged / Recalc</span>
-                    <span className="font-mono text-slate-100">
+                  <div className="rounded-lg border border-border bg-surface/70 p-2.5">
+                    <span className="block text-[10px] font-semibold uppercase text-muted-foreground">Unchanged / Recalc</span>
+                    <span className="mt-1 block font-mono font-semibold text-foreground">
                       {formatNumber(detailQuery.data.run.rows_unchanged)} / {formatNumber(detailQuery.data.run.rows_recalculated)}
                     </span>
                   </div>
-                  <div className="rounded border border-border bg-slate-950/50 p-2.5">
-                    <span className="block text-[10px] uppercase text-muted-foreground">Dupes Removed</span>
-                    <span className="font-mono text-slate-100">
+                  <div className="rounded-lg border border-border bg-surface/70 p-2.5">
+                    <span className="block text-[10px] font-semibold uppercase text-muted-foreground">Dupes Removed</span>
+                    <span className="mt-1 block font-mono font-semibold text-foreground">
                       {formatNumber(detailQuery.data.run.duplicates_removed)}
                     </span>
                   </div>
-                  <div className="rounded border border-border bg-slate-950/50 p-2.5">
-                    <span className="block text-[10px] uppercase text-muted-foreground">Airflow Run</span>
-                    <span className="block truncate font-mono text-slate-200" title={detailQuery.data.run.airflow_run_id ?? ""}>
+                  <div className="rounded-lg border border-border bg-surface/70 p-2.5">
+                    <span className="block text-[10px] font-semibold uppercase text-muted-foreground">Airflow Run</span>
+                    <span className="mt-1 block truncate font-mono text-foreground" title={detailQuery.data.run.airflow_run_id ?? ""}>
                       {detailQuery.data.run.airflow_run_id ?? "CLI / Direct"}
                     </span>
                   </div>
@@ -305,7 +311,7 @@ export function PipelineMonitoringPage() {
 
                 {/* Per-symbol Breakdown */}
                 <div>
-                  <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
+                  <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Per-Symbol Execution Breakdown
                   </h4>
                   {detailQuery.data.symbols.length === 0 ? (
@@ -330,7 +336,7 @@ export function PipelineMonitoringPage() {
                       <TableBody>
                         {detailQuery.data.symbols.map((sym) => (
                           <TableRow key={`${sym.run_id}-${sym.symbol}`}>
-                            <TableCell className="font-mono font-semibold text-sky-400">{sym.symbol}</TableCell>
+                            <TableCell className="font-mono font-semibold text-primary">{sym.symbol}</TableCell>
                             <TableCell className="font-mono">{sym.provider}</TableCell>
                             <TableCell className="font-mono">{sym.batch_no ?? "—"}</TableCell>
                             <TableCell>
@@ -356,7 +362,7 @@ export function PipelineMonitoringPage() {
 
                 {/* Related Quality Checks */}
                 <div>
-                  <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
+                  <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Related Quality Checks
                   </h4>
                   {runQualityQuery.isLoading ? (
@@ -385,14 +391,14 @@ export function PipelineMonitoringPage() {
                         {runQualityQuery.data.checks.map((chk) => (
                           <TableRow key={chk.result_id}>
                             <TableCell className="font-medium">{humanizeCheckName(chk.check_name)}</TableCell>
-                            <TableCell className="font-mono text-sky-400">{chk.symbol ?? "—"}</TableCell>
+                            <TableCell className="font-mono text-primary">{chk.symbol ?? "—"}</TableCell>
                             <TableCell>
                               <StatusBadge status={chk.status} />
                             </TableCell>
                             <TableCell className="text-right font-mono tabular-nums">{chk.measured_value ?? "—"}</TableCell>
                             <TableCell className="text-right font-mono tabular-nums">{chk.warn_threshold ?? "—"}</TableCell>
                             <TableCell className="text-right font-mono tabular-nums">{chk.fail_threshold ?? "—"}</TableCell>
-                            <TableCell className="text-xs text-slate-300">{chk.message ?? "—"}</TableCell>
+                            <TableCell className="text-xs text-muted-foreground">{chk.message ?? "—"}</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>

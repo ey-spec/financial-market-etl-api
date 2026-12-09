@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { KpiCard } from "@/components/cards/KpiCard";
+import { PageHeader } from "@/components/common/PageHeader";
 import { CardGridSkeleton, EmptyState, ErrorState, TableSkeleton } from "@/components/common/StateViews";
 import { StatusBadge } from "@/components/status/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ import { Input, Select } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useSymbolDetail, useSymbolPrices, useSymbols } from "@/hooks/useSymbols";
 import { formatDate } from "@/utils/date";
-import { returnToneClass } from "@/utils/financial";
+import { CHART_COLORS, RECHARTS_THEME, returnToneClass } from "@/utils/financial";
 import { formatCompactVolume, formatNumber, formatPercentFraction, formatPrice } from "@/utils/formatters";
 
 export function SymbolDetailsPage() {
@@ -86,6 +87,11 @@ export function SymbolDetailsPage() {
 
   return (
     <div className="space-y-6">
+      <PageHeader
+        titleLeading="Symbol"
+        titleAccent="Details"
+        subtitle="Instrument metadata, price & moving averages, volume profile, and rolling risk metrics"
+      />
       {/* Top Selector & Metadata */}
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -95,7 +101,7 @@ export function SymbolDetailsPage() {
                 value={activeSymbol ?? ""}
                 onChange={(e) => navigate(`/symbols/${encodeURIComponent(e.target.value)}`)}
                 aria-label="Select symbol"
-                className="w-48 font-mono font-semibold"
+                className="w-52 font-mono font-semibold"
               >
                 {allSymbols.map((s) => (
                   <option key={s.symbol} value={s.symbol}>
@@ -126,11 +132,12 @@ export function SymbolDetailsPage() {
               aria-label="Price end date"
               className="w-36"
             />
-            <label className="flex items-center gap-1.5 text-slate-300">
+            <label className="flex cursor-pointer items-center gap-1.5 rounded-md border border-border/80 bg-surface-secondary/50 px-2.5 py-1.5 text-foreground">
               <input
                 type="checkbox"
                 checked={includePreliminary}
                 onChange={(e) => setIncludePreliminary(e.target.checked)}
+                className="accent-primary"
               />
               Preliminary
             </label>
@@ -151,44 +158,44 @@ export function SymbolDetailsPage() {
 
         {symbolInfo && (
           <CardContent className="grid grid-cols-2 gap-3 border-t border-border/60 pt-4 text-xs sm:grid-cols-4 lg:grid-cols-8">
-            <div>
-              <span className="block text-[10px] uppercase text-muted-foreground">Symbol</span>
-              <span className="font-mono font-semibold text-slate-100">{symbolInfo.symbol}</span>
+            <div className="rounded-md border border-border/50 bg-surface/60 p-2">
+              <span className="block text-[10px] font-semibold uppercase text-muted-foreground">Symbol</span>
+              <span className="font-mono font-semibold text-primary">{symbolInfo.symbol}</span>
             </div>
-            <div>
-              <span className="block text-[10px] uppercase text-muted-foreground">Exchange</span>
-              <span className="font-mono text-slate-200">{symbolInfo.exchange}</span>
+            <div className="rounded-md border border-border/50 bg-surface/60 p-2">
+              <span className="block text-[10px] font-semibold uppercase text-muted-foreground">Exchange</span>
+              <span className="font-mono text-foreground">{symbolInfo.exchange}</span>
             </div>
-            <div>
-              <span className="block text-[10px] uppercase text-muted-foreground">Currency</span>
-              <span className="font-mono text-slate-200">{symbolInfo.currency ?? "—"}</span>
+            <div className="rounded-md border border-border/50 bg-surface/60 p-2">
+              <span className="block text-[10px] font-semibold uppercase text-muted-foreground">Currency</span>
+              <span className="font-mono text-foreground">{symbolInfo.currency ?? "—"}</span>
             </div>
-            <div>
-              <span className="block text-[10px] uppercase text-muted-foreground">MIC Code</span>
-              <span className="font-mono text-slate-200">{symbolInfo.mic_code ?? "—"}</span>
+            <div className="rounded-md border border-border/50 bg-surface/60 p-2">
+              <span className="block text-[10px] font-semibold uppercase text-muted-foreground">MIC Code</span>
+              <span className="font-mono text-foreground">{symbolInfo.mic_code ?? "—"}</span>
             </div>
-            <div>
-              <span className="block text-[10px] uppercase text-muted-foreground">Instrument Type</span>
-              <span className="text-slate-200">{symbolInfo.instrument_type ?? "—"}</span>
+            <div className="rounded-md border border-border/50 bg-surface/60 p-2">
+              <span className="block text-[10px] font-semibold uppercase text-muted-foreground">Instrument Type</span>
+              <span className="text-foreground">{symbolInfo.instrument_type ?? "—"}</span>
             </div>
-            <div>
-              <span className="block text-[10px] uppercase text-muted-foreground">Primary Provider</span>
-              <span className="font-mono text-slate-200">{symbolInfo.primary_provider}</span>
+            <div className="rounded-md border border-border/50 bg-surface/60 p-2">
+              <span className="block text-[10px] font-semibold uppercase text-muted-foreground">Primary Provider</span>
+              <span className="font-mono text-foreground">{symbolInfo.primary_provider}</span>
             </div>
-            <div>
-              <span className="block text-[10px] uppercase text-muted-foreground">Watermark Date</span>
-              <span className="font-mono text-slate-200">{formatDate(symbolInfo.last_loaded_date)}</span>
+            <div className="rounded-md border border-border/50 bg-surface/60 p-2">
+              <span className="block text-[10px] font-semibold uppercase text-muted-foreground">Watermark Date</span>
+              <span className="font-mono text-foreground">{formatDate(symbolInfo.last_loaded_date)}</span>
             </div>
-            <div>
-              <span className="block text-[10px] uppercase text-muted-foreground">Latest Trade Date</span>
-              <span className="font-mono text-slate-200">{formatDate(symbolInfo.latest_trade_date)}</span>
+            <div className="rounded-md border border-border/50 bg-surface/60 p-2">
+              <span className="block text-[10px] font-semibold uppercase text-muted-foreground">Latest Trade Date</span>
+              <span className="font-mono text-foreground">{formatDate(symbolInfo.latest_trade_date)}</span>
             </div>
           </CardContent>
         )}
       </Card>
 
       {/* Latest Stored Financial Metrics */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <KpiCard
           label="Latest Close"
           value={formatPrice(latestBar?.close, symbolInfo?.currency)}
@@ -227,26 +234,26 @@ export function SymbolDetailsPage() {
       <Card>
         <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle>{activeSymbol} Historical Price & Moving Averages</CardTitle>
+            <CardTitle>{activeSymbol} Historical Price &amp; Moving Averages</CardTitle>
             <CardDescription>
               Close price with {pricesQuery.data?.short_window ?? 7}-row and {pricesQuery.data?.long_window ?? 30}-row moving averages
             </CardDescription>
           </div>
-          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300">
-            <label className="flex items-center gap-1.5">
-              <input type="checkbox" checked={showClose} onChange={(e) => setShowClose(e.target.checked)} />
+          <div className="flex flex-wrap items-center gap-3 text-xs text-foreground">
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input type="checkbox" checked={showClose} onChange={(e) => setShowClose(e.target.checked)} className="accent-primary" />
               Close
             </label>
-            <label className="flex items-center gap-1.5">
-              <input type="checkbox" checked={showMaShort} onChange={(e) => setShowMaShort(e.target.checked)} />
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input type="checkbox" checked={showMaShort} onChange={(e) => setShowMaShort(e.target.checked)} className="accent-primary" />
               MA Short
             </label>
-            <label className="flex items-center gap-1.5">
-              <input type="checkbox" checked={showMaLong} onChange={(e) => setShowMaLong(e.target.checked)} />
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input type="checkbox" checked={showMaLong} onChange={(e) => setShowMaLong(e.target.checked)} className="accent-primary" />
               MA Long
             </label>
-            <label className="flex items-center gap-1.5">
-              <input type="checkbox" checked={showVolume} onChange={(e) => setShowVolume(e.target.checked)} />
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input type="checkbox" checked={showVolume} onChange={(e) => setShowVolume(e.target.checked)} className="accent-primary" />
               Volume
             </label>
           </div>
@@ -266,32 +273,33 @@ export function SymbolDetailsPage() {
               <div className="h-80 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={prices} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                    <XAxis dataKey="trade_date" tick={{ fill: "#94a3b8", fontSize: 11 }} minTickGap={24} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={RECHARTS_THEME.gridStroke} strokeOpacity={0.55} />
+                    <XAxis
+                      dataKey="trade_date"
+                      tick={{ fill: RECHARTS_THEME.tickFill, fontSize: 11 }}
+                      axisLine={{ stroke: RECHARTS_THEME.gridStroke }}
+                      tickLine={false}
+                      minTickGap={24}
+                    />
                     <YAxis
                       domain={["auto", "auto"]}
-                      tick={{ fill: "#94a3b8", fontSize: 11 }}
+                      tick={{ fill: RECHARTS_THEME.tickFill, fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
                       width={60}
                     />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "#0f172a",
-                        borderColor: "#334155",
-                        borderRadius: "6px",
-                        fontSize: "12px",
-                      }}
-                    />
-                    <Legend wrapperStyle={{ fontSize: "11px" }} />
+                    <Tooltip contentStyle={RECHARTS_THEME.tooltipStyle} />
+                    <Legend wrapperStyle={{ fontSize: "11px", paddingTop: "8px" }} />
                     {showClose && (
-                      <Line type="monotone" dataKey="close" name="Close" stroke="#38bdf8" strokeWidth={2} dot={false} />
+                      <Line type="monotone" dataKey="close" name="Close" stroke={CHART_COLORS[0]} strokeWidth={2.2} dot={false} />
                     )}
                     {showMaShort && (
                       <Line
                         type="monotone"
                         dataKey="ma_short"
                         name={`MA (${pricesQuery.data?.short_window ?? 7})`}
-                        stroke="#f59e0b"
-                        strokeWidth={1.6}
+                        stroke={CHART_COLORS[1]}
+                        strokeWidth={1.7}
                         dot={false}
                         connectNulls={false}
                       />
@@ -301,8 +309,8 @@ export function SymbolDetailsPage() {
                         type="monotone"
                         dataKey="ma_long"
                         name={`MA (${pricesQuery.data?.long_window ?? 30})`}
-                        stroke="#34d399"
-                        strokeWidth={1.6}
+                        stroke={CHART_COLORS[2]}
+                        strokeWidth={1.7}
                         dot={false}
                         connectNulls={false}
                       />
@@ -315,23 +323,26 @@ export function SymbolDetailsPage() {
                 <div className="h-44 w-full border-t border-border/60 pt-4">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={prices} margin={{ top: 4, right: 16, left: 0, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                      <XAxis dataKey="trade_date" tick={{ fill: "#94a3b8", fontSize: 11 }} minTickGap={24} />
+                      <CartesianGrid strokeDasharray="3 3" stroke={RECHARTS_THEME.gridStroke} strokeOpacity={0.55} />
+                      <XAxis
+                        dataKey="trade_date"
+                        tick={{ fill: RECHARTS_THEME.tickFill, fontSize: 11 }}
+                        axisLine={{ stroke: RECHARTS_THEME.gridStroke }}
+                        tickLine={false}
+                        minTickGap={24}
+                      />
                       <YAxis
-                        tick={{ fill: "#94a3b8", fontSize: 11 }}
+                        tick={{ fill: RECHARTS_THEME.tickFill, fontSize: 11 }}
+                        axisLine={false}
+                        tickLine={false}
                         tickFormatter={(v) => formatCompactVolume(Number(v))}
                         width={60}
                       />
                       <Tooltip
-                        contentStyle={{
-                          backgroundColor: "#0f172a",
-                          borderColor: "#334155",
-                          borderRadius: "6px",
-                          fontSize: "12px",
-                        }}
+                        contentStyle={RECHARTS_THEME.tooltipStyle}
                         formatter={(value: number) => [formatNumber(value), "Volume"]}
                       />
-                      <Bar dataKey="volume" name="Volume" fill="#475569" radius={[2, 2, 0, 0]} />
+                      <Bar dataKey="volume" name="Volume" fill="hsl(var(--primary) / 0.45)" radius={[2, 2, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -370,13 +381,13 @@ export function SymbolDetailsPage() {
                   .slice(0, 30)
                   .map((bar) => (
                     <TableRow key={bar.trade_date}>
-                      <TableCell className="font-mono text-slate-300">{formatDate(bar.trade_date)}</TableCell>
+                      <TableCell className="font-mono text-muted-foreground">{formatDate(bar.trade_date)}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{formatPrice(bar.open)}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{formatPrice(bar.high)}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{formatPrice(bar.low)}</TableCell>
-                      <TableCell className="text-right font-mono font-medium tabular-nums">{formatPrice(bar.close)}</TableCell>
+                      <TableCell className="text-right font-mono font-semibold tabular-nums">{formatPrice(bar.close)}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{formatCompactVolume(bar.volume)}</TableCell>
-                      <TableCell className={`text-right font-mono font-medium tabular-nums ${returnToneClass(bar.daily_return)}`}>
+                      <TableCell className={`text-right font-mono font-semibold tabular-nums ${returnToneClass(bar.daily_return)}`}>
                         {formatPercentFraction(bar.daily_return)}
                       </TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{formatPrice(bar.ma_short)}</TableCell>

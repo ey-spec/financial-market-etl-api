@@ -1,29 +1,30 @@
 import {
-  Activity,
-  BarChart3,
-  CandlestickChart,
-  Compass,
-  LayoutDashboard,
+  ChartColumn,
+  ChartNoAxesCombined,
+  House,
+  Play,
+  Search,
   Server,
   ShieldCheck,
   X,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
+import sidebarSkylineImg from "@/assets/sidebar-skyline.jpg";
+import { BrandMark } from "@/components/common/BrandMark";
 import { cn } from "@/utils/cn";
 
 interface NavItem {
   to: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
-  matchPrefix?: string;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: "/", label: "Overview", icon: LayoutDashboard },
-  { to: "/explorer", label: "Market Explorer", icon: Compass },
-  { to: "/symbols", label: "Symbol Details", icon: CandlestickChart, matchPrefix: "/symbols" },
-  { to: "/analytics", label: "Analytics", icon: BarChart3 },
-  { to: "/pipeline", label: "Pipeline Monitoring", icon: Activity },
+  { to: "/", label: "Overview", icon: House },
+  { to: "/explorer", label: "Market Explorer", icon: Search },
+  { to: "/symbols", label: "Symbol Details", icon: ChartColumn },
+  { to: "/analytics", label: "Analytics", icon: ChartNoAxesCombined },
+  { to: "/pipeline", label: "Pipeline Monitoring", icon: Play },
   { to: "/quality", label: "Data Quality", icon: ShieldCheck },
   { to: "/system", label: "System Status", icon: Server },
 ];
@@ -38,38 +39,45 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     <>
       {open && (
         <div
-          className="fixed inset-0 z-30 bg-black/60 lg:hidden"
+          className="fixed inset-0 z-30 bg-black/70 backdrop-blur-xs lg:hidden"
           onClick={onClose}
           aria-hidden="true"
         />
       )}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-border bg-slate-950/95 transition-transform lg:static lg:translate-x-0",
+          "sidebar-gradient fixed inset-y-0 left-0 z-40 flex w-[185px] shrink-0 flex-col border-r border-border transition-transform duration-200 lg:static lg:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full",
         )}
       >
-        <div className="flex h-14 items-center justify-between border-b border-border px-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-7 w-7 items-center justify-center rounded border border-sky-500/40 bg-sky-500/15 text-sky-400">
-              <CandlestickChart className="h-4 w-4" />
+        {/* Subtle restrained lower theme glow */}
+        <div
+          className="pointer-events-none absolute bottom-20 left-1/2 h-40 w-40 -translate-x-1/2 rounded-full blur-3xl"
+          style={{ background: "var(--theme-accent-soft)" }}
+          aria-hidden="true"
+        />
+
+        {/* Top Brand Area */}
+        <div className="relative flex h-16 items-center justify-between px-3.5 pt-1">
+          <NavLink to="/" onClick={onClose} className="flex items-center gap-2.5 focus-visible:outline-none">
+            <BrandMark className="h-7 w-7 shrink-0" />
+            <div className="leading-tight">
+              <p className="text-[18px] font-bold tracking-tight text-white">MarketOps</p>
+              <p className="text-[11px] font-medium text-[var(--text-secondary)]">ETL Analytics</p>
             </div>
-            <div>
-              <p className="text-sm font-semibold tracking-tight text-slate-100">MarketOps</p>
-              <p className="text-[10px] uppercase tracking-widest text-slate-400">ETL Analytics</p>
-            </div>
-          </div>
+          </NavLink>
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100 lg:hidden"
+            className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground lg:hidden"
             aria-label="Close navigation"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3" aria-label="Primary Navigation">
+        {/* Navigation Links */}
+        <nav className="relative flex-1 space-y-1 px-2.5 pt-4" aria-label="Primary Navigation">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             return (
@@ -80,27 +88,52 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                 onClick={onClose}
                 className={({ isActive }) =>
                   cn(
-                    "flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-medium transition-colors",
+                    "group flex h-[40px] items-center gap-2.5 rounded-[10px] px-3 text-[12.5px] transition-all duration-150",
                     isActive
-                      ? "bg-sky-500/15 text-sky-300 border border-sky-500/30"
-                      : "text-slate-400 hover:bg-slate-900 hover:text-slate-100 border border-transparent",
+                      ? "nav-item-active font-semibold text-white"
+                      : "border border-transparent font-medium text-[var(--text-secondary)] hover:bg-white/[0.04] hover:text-white",
                   )
                 }
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
+                {({ isActive }) => (
+                  <>
+                    <Icon
+                      className={cn(
+                        "h-4 w-4 shrink-0 transition-colors",
+                        isActive ? "text-white" : "text-[var(--text-muted)] group-hover:text-white",
+                      )}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </>
+                )}
               </NavLink>
             );
           })}
         </nav>
 
-        <div className="border-t border-border p-3 text-[11px] text-slate-400">
-          <div className="rounded-md border border-border/70 bg-slate-900/60 p-2.5">
-            <p className="font-medium text-slate-300">Read-Only Analytics</p>
-            <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">
-              Batch daily OHLCV dataset served via <span className="font-mono text-slate-400">analytics_reader</span>.
-              Auto-refreshes every 45s.
+        {/* Integrated Bottom Night City Skyline Artwork */}
+        <div className="relative mt-auto h-40 w-full overflow-hidden select-none">
+          <img
+            src={sidebarSkylineImg}
+            alt="Financial district night skyline"
+            className="theme-skyline-tint h-full w-full object-cover object-bottom opacity-85"
+          />
+          {/* Smooth blend into sidebar background + bottom readability scrim */}
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                "linear-gradient(180deg, var(--sidebar-bottom) 0%, rgba(5,11,26,0.22) 48%, rgba(4,9,20,0.88) 100%)",
+            }}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 flex h-full items-end justify-between px-3 pb-3.5">
+            <p className="text-[13px] font-medium italic leading-snug text-slate-100/95 drop-shadow">
+              Turn Data
+              <br />
+              Into Decisions
             </p>
+            <BrandMark className="h-5 w-5 shrink-0 opacity-95" />
           </div>
         </div>
       </aside>

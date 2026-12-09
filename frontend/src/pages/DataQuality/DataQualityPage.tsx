@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AlertTriangle, CheckCircle2, ShieldAlert, ShieldCheck } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { KpiCard } from "@/components/cards/KpiCard";
+import { PageHeader } from "@/components/common/PageHeader";
 import { PaginationControls } from "@/components/common/PaginationControls";
 import { CardGridSkeleton, EmptyState, ErrorState, TableSkeleton } from "@/components/common/StateViews";
 import { StatusBadge } from "@/components/status/StatusBadge";
@@ -12,7 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useQualityChecks, useQualitySummary } from "@/hooks/useDataQuality";
 import { useSymbols } from "@/hooks/useSymbols";
 import { formatDateTimeUtc } from "@/utils/date";
-import { humanizeCheckName } from "@/utils/financial";
+import { RECHARTS_THEME, humanizeCheckName } from "@/utils/financial";
 import { formatNumber } from "@/utils/formatters";
 
 export function DataQualityPage() {
@@ -60,8 +61,13 @@ export function DataQualityPage() {
 
   return (
     <div className="space-y-6">
+      <PageHeader
+        titleLeading="Data"
+        titleAccent="Quality"
+        subtitle="Validation checks, threshold compliance, and historical quality status per run and symbol"
+      />
       {/* Top Quality KPIs */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           label="Overall Quality Status"
           value={<StatusBadge status={summary?.overall_quality_status ?? "unavailable"} />}
@@ -89,7 +95,7 @@ export function DataQualityPage() {
         <KpiCard
           label="Failed Checks"
           value={formatNumber(summary?.fail_count ?? 0)}
-          toneClass={(summary?.fail_count ?? 0) > 0 ? "text-rose-400" : "text-slate-100"}
+          toneClass={(summary?.fail_count ?? 0) > 0 ? "text-rose-400" : "text-foreground"}
           subtitle="At or above fail threshold"
           icon={<ShieldAlert className="h-4 w-4 text-rose-400" />}
         />
@@ -114,11 +120,11 @@ export function DataQualityPage() {
                       run_short: h.run_id.slice(0, 6),
                     }))}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                    <XAxis dataKey="run_short" tick={{ fill: "#94a3b8", fontSize: 11 }} />
-                    <YAxis tick={{ fill: "#94a3b8", fontSize: 11 }} />
-                    <Tooltip contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", fontSize: "12px" }} />
-                    <Legend wrapperStyle={{ fontSize: "11px" }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={RECHARTS_THEME.gridStroke} strokeOpacity={0.55} />
+                    <XAxis dataKey="run_short" tick={{ fill: RECHARTS_THEME.tickFill, fontSize: 11 }} axisLine={{ stroke: RECHARTS_THEME.gridStroke }} tickLine={false} />
+                    <YAxis tick={{ fill: RECHARTS_THEME.tickFill, fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={RECHARTS_THEME.tooltipStyle} />
+                    <Legend wrapperStyle={{ fontSize: "11px", paddingTop: "8px" }} />
                     <Bar dataKey="pass_count" name="Pass" stackId="q" fill="#34d399" />
                     <Bar dataKey="warn_count" name="Warn" stackId="q" fill="#f59e0b" />
                     <Bar dataKey="fail_count" name="Fail" stackId="q" fill="#fb7185" />
@@ -157,12 +163,12 @@ export function DataQualityPage() {
                   {summary.check_breakdown.map((item) => (
                     <TableRow key={item.check_name}>
                       <TableCell>
-                        <div className="font-medium text-slate-200">{humanizeCheckName(item.check_name)}</div>
-                        <div className="font-mono text-[10px] text-slate-500">{item.check_name}</div>
+                        <div className="font-medium text-foreground">{humanizeCheckName(item.check_name)}</div>
+                        <div className="font-mono text-[10px] text-muted-foreground">{item.check_name}</div>
                       </TableCell>
-                      <TableCell className="text-right font-mono text-emerald-400 tabular-nums">{item.pass_count}</TableCell>
-                      <TableCell className="text-right font-mono text-amber-300 tabular-nums">{item.warn_count}</TableCell>
-                      <TableCell className={`text-right font-mono tabular-nums ${item.fail_count > 0 ? "text-rose-400" : ""}`}>
+                      <TableCell className="text-right font-mono font-semibold text-emerald-400 tabular-nums">{item.pass_count}</TableCell>
+                      <TableCell className="text-right font-mono font-semibold text-amber-300 tabular-nums">{item.warn_count}</TableCell>
+                      <TableCell className={`text-right font-mono font-semibold tabular-nums ${item.fail_count > 0 ? "text-rose-400" : ""}`}>
                         {item.fail_count}
                       </TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{item.total}</TableCell>
@@ -296,19 +302,19 @@ export function DataQualityPage() {
                   {checksQuery.data.items.map((chk) => (
                     <TableRow key={chk.result_id}>
                       <TableCell>
-                        <div className="font-medium text-slate-200">{humanizeCheckName(chk.check_name)}</div>
-                        <div className="font-mono text-[10px] text-slate-500">{chk.check_name}</div>
+                        <div className="font-medium text-foreground">{humanizeCheckName(chk.check_name)}</div>
+                        <div className="font-mono text-[10px] text-muted-foreground">{chk.check_name}</div>
                       </TableCell>
-                      <TableCell className="font-mono font-semibold text-sky-400">{chk.symbol ?? "—"}</TableCell>
+                      <TableCell className="font-mono font-semibold text-primary">{chk.symbol ?? "—"}</TableCell>
                       <TableCell>
                         <StatusBadge status={chk.status} />
                       </TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{chk.measured_value ?? "—"}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{chk.warn_threshold ?? "—"}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{chk.fail_threshold ?? "—"}</TableCell>
-                      <TableCell className="font-mono text-[11px] text-slate-400">{chk.run_id.slice(0, 8)}…</TableCell>
-                      <TableCell className="font-mono text-[11px] text-slate-400">{formatDateTimeUtc(chk.checked_at)}</TableCell>
-                      <TableCell className="max-w-md truncate text-xs text-slate-300" title={chk.message ?? ""}>
+                      <TableCell className="font-mono text-[11px] text-muted-foreground">{chk.run_id.slice(0, 8)}…</TableCell>
+                      <TableCell className="font-mono text-[11px] text-muted-foreground">{formatDateTimeUtc(chk.checked_at)}</TableCell>
+                      <TableCell className="max-w-md truncate text-xs text-muted-foreground" title={chk.message ?? ""}>
                         {chk.message ?? "—"}
                       </TableCell>
                     </TableRow>

@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppRouter } from "@/app/router";
+import { ThemeProvider } from "@/app/theme";
+import { THEME_STORAGE_KEY } from "@/themes/themes";
 
 function jsonResponse(payload: unknown, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -16,11 +18,13 @@ function renderAt(route: string) {
     defaultOptions: { queries: { retry: false } },
   });
   return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[route]}>
-        <AppRouter />
-      </MemoryRouter>
-    </QueryClientProvider>,
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={[route]}>
+          <AppRouter />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </ThemeProvider>,
   );
 }
 
@@ -176,6 +180,10 @@ describe("Financial Market Dashboard UI & API integration", () => {
     });
     expect(screen.getByText("30-Day Top Gainers")).toBeInTheDocument();
     expect(screen.getByText("+11.11%")).toBeInTheDocument();
+    expect(screen.getByAltText("3D Charging Bull Financial Emblem")).toBeInTheDocument();
+    expect(screen.getByAltText("Financial district night skyline")).toBeInTheDocument();
+    expect(screen.getByText(/Turn Data/i)).toBeInTheDocument();
+    expect(screen.getByText("Real-time insights. Powerful analytics. Smarter decisions.")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalled();
   });
 
@@ -513,5 +521,71 @@ describe("Financial Market Dashboard UI & API integration", () => {
       expect(screen.getByText("unavailable")).toBeInTheDocument();
     });
     qualityView.unmount();
+  });
+
+  it("supports switching all 4 themes with instant DOM update, persistence, and zero extra API calls", async () => {
+    window.localStorage.removeItem(THEME_STORAGE_KEY);
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/ready")) {
+        return jsonResponse({ status: "ready", database: "connected", as_of: null, timestamp: "2026-04-15T22:00:00Z" });
+      }
+      if (url.includes("/api/v1/system/status")) {
+        return jsonResponse({
+          api_status: "ok",
+          database_connected: true,
+          database_readiness: "ready",
+          database_role: "analytics_reader",
+          latest_successful_run_id: null,
+          latest_successful_run_ended_at: null,
+          latest_successful_run_quality_status: null,
+          latest_trading_date: null,
+          latest_final_trading_date: null,
+          total_active_symbols: 2,
+          total_historical_records: 0,
+          api_usage: [],
+          watermarks: [],
+          checked_at: "2026-04-15T22:00:00Z",
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const firstMount = renderAt("/system");
+    await waitFor(() => {
+      expect(screen.getByText("analytics_reader")).toBeInTheDocument();
+    });
+    expect(document.documentElement.getAttribute("data-theme")).toBe("navy");
+
+    const callsBeforeThemeSwitch = fetchMock.mock.calls.length;
+
+    const themeButton = screen.getByRole("button", { name: "Select dashboard theme" });
+
+    fireEvent.click(themeButton);
+    fireEvent.click(screen.getByRole("option", { name: /^Green$/i }));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("emerald");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("emerald");
+
+    fireEvent.click(themeButton);
+    fireEvent.click(screen.getByRole("option", { name: /^Orange$/i }));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("orange");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("orange");
+
+    fireEvent.click(themeButton);
+    fireEvent.click(screen.getByRole("option", { name: /^Red$/i }));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("crimson");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("crimson");
+
+    // Switching themes must not trigger extra API fetches
+    expect(fetchMock.mock.calls.length).toBe(callsBeforeThemeSwitch);
+    firstMount.unmount();
+
+    // Persists across simulated reload
+    const secondMount = renderAt("/system");
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute("data-theme")).toBe("crimson");
+    });
+    secondMount.unmount();
+    window.localStorage.removeItem(THEME_STORAGE_KEY);
   });
 });

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { ArrowUpDown, Download, Search, SlidersHorizontal } from "lucide-react";
 import { Link } from "react-router-dom";
 import { PaginationControls } from "@/components/common/PaginationControls";
+import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/common/StateViews";
 import { StatusBadge } from "@/components/status/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -132,12 +133,12 @@ export function MarketExplorerPage() {
     switch (key) {
       case "symbol":
         return (
-          <Link to={`/symbols/${row.symbol}`} className="font-mono font-semibold text-sky-400 hover:underline">
+          <Link to={`/symbols/${row.symbol}`} className="font-mono font-semibold text-primary hover:underline">
             {row.symbol}
           </Link>
         );
       case "trade_date":
-        return <span className="font-mono text-slate-300">{formatDate(row.trade_date)}</span>;
+        return <span className="font-mono text-muted-foreground">{formatDate(row.trade_date)}</span>;
       case "open":
       case "high":
       case "low":
@@ -155,14 +156,14 @@ export function MarketExplorerPage() {
       case "daily_return":
       case "cumulative_return":
         return (
-          <span className={`font-mono font-medium tabular-nums ${returnToneClass(row[key] as number | null)}`}>
+          <span className={`font-mono font-semibold tabular-nums ${returnToneClass(row[key] as number | null)}`}>
             {formatPercentFraction(row[key] as number | null)}
           </span>
         );
       case "volatility_long":
         return <span className="font-mono tabular-nums">{formatPercentFraction(row.volatility_long)}</span>;
       case "has_missing_values":
-        return row.has_missing_values ? <StatusBadge status="warn" /> : <span className="text-slate-500">No</span>;
+        return row.has_missing_values ? <StatusBadge status="warn" /> : <span className="text-muted-foreground">No</span>;
       case "is_preliminary":
         return row.is_preliminary ? <StatusBadge status="preliminary" /> : <StatusBadge status="pass" />;
       default:
@@ -172,12 +173,17 @@ export function MarketExplorerPage() {
 
   return (
     <div className="space-y-4">
+      <PageHeader
+        titleLeading="Market"
+        titleAccent="Explorer"
+        subtitle="Server-side search, multi-symbol filtering, sorting, and CSV export across daily OHLCV facts"
+      />
       <Card>
-        <CardHeader className="pb-3">
+        <CardHeader className="border-b border-border/60 pb-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <CardTitle>Dataset Filters</CardTitle>
-              <CardDescription>Server-side filtered & paginated queries against analytics.fact_daily_prices</CardDescription>
+              <CardDescription>Server-side filtered &amp; paginated queries against analytics.fact_daily_prices</CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="outline" size="sm" onClick={() => setShowColumnsMenu((v) => !v)}>
@@ -187,7 +193,7 @@ export function MarketExplorerPage() {
               <a
                 href={exportUrl}
                 download="market_data_export.csv"
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/15 px-3 text-xs font-medium text-sky-300 hover:bg-sky-500/25"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/45 bg-primary/15 px-3 text-xs font-medium text-primary transition-colors hover:bg-primary/25"
               >
                 <Download className="h-3.5 w-3.5" />
                 Export CSV
@@ -196,10 +202,10 @@ export function MarketExplorerPage() {
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-3 pt-4">
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-6">
             <div className="relative lg:col-span-2">
-              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" />
+              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => {
@@ -247,7 +253,7 @@ export function MarketExplorerPage() {
             />
 
             <div className="flex items-center justify-between gap-2">
-              <label className="flex items-center gap-1.5 text-xs text-slate-300">
+              <label className="flex cursor-pointer items-center gap-1.5 text-xs text-foreground">
                 <input
                   type="checkbox"
                   checked={includePreliminary}
@@ -255,6 +261,7 @@ export function MarketExplorerPage() {
                     setOffset(0);
                     setIncludePreliminary(e.target.checked);
                   }}
+                  className="accent-primary"
                 />
                 Preliminary
               </label>
@@ -267,7 +274,7 @@ export function MarketExplorerPage() {
           {/* Multi-symbol selector */}
           {discoveredSymbols.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="mr-1 text-[11px] text-muted-foreground">Multi-Symbol Filter:</span>
+              <span className="mr-1 text-[11px] font-medium text-muted-foreground">Multi-Symbol Filter:</span>
               {discoveredSymbols.map((s) => {
                 const active = selectedSymbols.includes(s.symbol);
                 return (
@@ -275,10 +282,10 @@ export function MarketExplorerPage() {
                     key={s.symbol}
                     type="button"
                     onClick={() => toggleSymbol(s.symbol)}
-                    className={`rounded border px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                    className={`rounded-md border px-2.5 py-0.5 font-mono text-[11px] font-medium transition-colors ${
                       active
-                        ? "border-sky-500/60 bg-sky-500/20 text-sky-300"
-                        : "border-border bg-slate-900/60 text-slate-400 hover:text-slate-200"
+                        ? "border-primary/60 bg-primary/15 text-primary"
+                        : "border-border bg-surface-secondary/50 text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     {s.symbol}
@@ -290,20 +297,21 @@ export function MarketExplorerPage() {
 
           {/* Column Visibility Panel */}
           {showColumnsMenu && (
-            <div className="rounded-md border border-border bg-slate-950/70 p-3">
-              <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <div className="rounded-lg border border-border bg-surface/80 p-3">
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Visible Columns
               </p>
               <div className="flex flex-wrap gap-2">
                 {ALL_COLUMNS.map((col) => (
                   <label
                     key={String(col.key)}
-                    className="flex cursor-pointer items-center gap-1.5 rounded border border-border/70 bg-slate-900/60 px-2 py-1 text-[11px] text-slate-200"
+                    className="flex cursor-pointer items-center gap-1.5 rounded-md border border-border/80 bg-surface-secondary/60 px-2.5 py-1 text-[11px] text-foreground"
                   >
                     <input
                       type="checkbox"
                       checked={visibleColumns.has(col.key)}
                       onChange={() => toggleColumn(col.key)}
+                      className="accent-primary"
                     />
                     {col.label}
                   </label>
@@ -366,7 +374,7 @@ export function MarketExplorerPage() {
                           <button
                             type="button"
                             onClick={() => toggleSort(String(col.key))}
-                            className={`inline-flex items-center gap-1 hover:text-slate-100 ${col.alignRight ? "flex-row-reverse" : ""}`}
+                            className={`inline-flex items-center gap-1 hover:text-foreground ${col.alignRight ? "flex-row-reverse" : ""}`}
                           >
                             <span>{col.label}</span>
                             <ArrowUpDown className="h-3 w-3 opacity-60" />

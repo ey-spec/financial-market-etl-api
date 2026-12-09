@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { ThemeProvider } from "@/app/theme";
 
 const defaultQueryClient = new QueryClient({
   defaultOptions: {
@@ -18,5 +19,9 @@ export function AppProviders({
   children: ReactNode;
   queryClient?: QueryClient;
 }) {
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  return (
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    </ThemeProvider>
+  );
 }

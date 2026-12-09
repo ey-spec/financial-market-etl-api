@@ -14,6 +14,7 @@ import {
   YAxis,
 } from "recharts";
 import { PaginationControls } from "@/components/common/PaginationControls";
+import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/common/StateViews";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
@@ -27,7 +28,7 @@ import {
 } from "@/hooks/useAnalytics";
 import { useSymbols } from "@/hooks/useSymbols";
 import { formatDate, formatMonthLabel } from "@/utils/date";
-import { returnToneClass } from "@/utils/financial";
+import { CHART_COLORS, RECHARTS_THEME, returnToneClass } from "@/utils/financial";
 import { formatCompactVolume, formatNumber, formatPercentFraction, formatPrice } from "@/utils/formatters";
 
 export function AnalyticsPage() {
@@ -76,12 +77,17 @@ export function AnalyticsPage() {
 
   return (
     <div className="space-y-6">
+      <PageHeader
+        titleLeading="Financial"
+        titleAccent="Analytics"
+        subtitle="Materialized view analytics, monthly volume deltas, best/worst days, and rolling returns"
+      />
       {/* Shared Analytics Filter Bar */}
       <Card>
         <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
           <div className="flex flex-wrap items-center gap-3">
             <div>
-              <label className="mb-1 block text-[10px] uppercase tracking-wider text-muted-foreground">
+              <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Symbol Scope
               </label>
               <Select
@@ -104,7 +110,7 @@ export function AnalyticsPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-[10px] uppercase tracking-wider text-muted-foreground">
+              <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                 From Month
               </label>
               <Input
@@ -119,7 +125,7 @@ export function AnalyticsPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-[10px] uppercase tracking-wider text-muted-foreground">
+              <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                 To Month
               </label>
               <Input
@@ -134,7 +140,7 @@ export function AnalyticsPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded border border-sky-500/20 bg-sky-500/10 px-3 py-2 text-[11px] text-sky-200">
+          <div className="flex items-center gap-2 rounded-lg border border-sky-500/25 bg-sky-500/10 px-3 py-2 text-[11px] text-sky-200">
             <Info className="h-3.5 w-3.5 shrink-0 text-sky-400" />
             <span>Volume metrics are only directly comparable within the same symbol across time.</span>
           </div>
@@ -168,8 +174,10 @@ export function AnalyticsPage() {
             <EmptyState title="No top movers data available" />
           ) : (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <div>
-                <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-emerald-400">Top Gainers</h4>
+              <div className="overflow-hidden rounded-lg border border-border/70">
+                <h4 className="border-b border-border/70 bg-surface-secondary/60 px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                  Top Gainers
+                </h4>
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -183,15 +191,15 @@ export function AnalyticsPage() {
                   <TableBody>
                     {topMoversQuery.data.gainers.map((m) => (
                       <TableRow key={`g-${m.symbol}`}>
-                        <TableCell className="font-mono text-slate-400">#{m.gainer_rank}</TableCell>
+                        <TableCell className="font-mono text-muted-foreground">#{m.gainer_rank}</TableCell>
                         <TableCell>
-                          <Link to={`/symbols/${m.symbol}`} className="font-mono font-semibold text-sky-400 hover:underline">
+                          <Link to={`/symbols/${m.symbol}`} className="font-mono font-semibold text-primary hover:underline">
                             {m.symbol}
                           </Link>
                         </TableCell>
                         <TableCell className="text-right font-mono tabular-nums">{formatPrice(m.start_close)}</TableCell>
                         <TableCell className="text-right font-mono tabular-nums">{formatPrice(m.end_close)}</TableCell>
-                        <TableCell className={`text-right font-mono font-medium tabular-nums ${returnToneClass(m.period_return)}`}>
+                        <TableCell className={`text-right font-mono font-semibold tabular-nums ${returnToneClass(m.period_return)}`}>
                           {formatPercentFraction(m.period_return)}
                         </TableCell>
                       </TableRow>
@@ -200,8 +208,10 @@ export function AnalyticsPage() {
                 </Table>
               </div>
 
-              <div>
-                <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-rose-400">Top Losers</h4>
+              <div className="overflow-hidden rounded-lg border border-border/70">
+                <h4 className="border-b border-border/70 bg-surface-secondary/60 px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-rose-400">
+                  Top Losers
+                </h4>
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -215,15 +225,15 @@ export function AnalyticsPage() {
                   <TableBody>
                     {topMoversQuery.data.losers.map((m) => (
                       <TableRow key={`l-${m.symbol}`}>
-                        <TableCell className="font-mono text-slate-400">#{m.loser_rank}</TableCell>
+                        <TableCell className="font-mono text-muted-foreground">#{m.loser_rank}</TableCell>
                         <TableCell>
-                          <Link to={`/symbols/${m.symbol}`} className="font-mono font-semibold text-sky-400 hover:underline">
+                          <Link to={`/symbols/${m.symbol}`} className="font-mono font-semibold text-primary hover:underline">
                             {m.symbol}
                           </Link>
                         </TableCell>
                         <TableCell className="text-right font-mono tabular-nums">{formatPrice(m.start_close)}</TableCell>
                         <TableCell className="text-right font-mono tabular-nums">{formatPrice(m.end_close)}</TableCell>
-                        <TableCell className={`text-right font-mono font-medium tabular-nums ${returnToneClass(m.period_return)}`}>
+                        <TableCell className={`text-right font-mono font-semibold tabular-nums ${returnToneClass(m.period_return)}`}>
                           {formatPercentFraction(m.period_return)}
                         </TableCell>
                       </TableRow>
@@ -255,14 +265,14 @@ export function AnalyticsPage() {
                 <div className="h-56 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={monthlyChartData}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                      <XAxis dataKey="month_start" tickFormatter={formatMonthLabel} tick={{ fill: "#94a3b8", fontSize: 11 }} />
-                      <YAxis tickFormatter={(v) => formatCompactVolume(Number(v))} tick={{ fill: "#94a3b8", fontSize: 11 }} width={60} />
+                      <CartesianGrid strokeDasharray="3 3" stroke={RECHARTS_THEME.gridStroke} strokeOpacity={0.55} />
+                      <XAxis dataKey="month_start" tickFormatter={formatMonthLabel} tick={{ fill: RECHARTS_THEME.tickFill, fontSize: 11 }} axisLine={{ stroke: RECHARTS_THEME.gridStroke }} tickLine={false} />
+                      <YAxis tickFormatter={(v) => formatCompactVolume(Number(v))} tick={{ fill: RECHARTS_THEME.tickFill, fontSize: 11 }} axisLine={false} tickLine={false} width={60} />
                       <Tooltip
-                        contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", fontSize: "12px" }}
+                        contentStyle={RECHARTS_THEME.tooltipStyle}
                         formatter={(val: number) => [formatNumber(val), "Avg Volume"]}
                       />
-                      <Bar dataKey="avg_volume" name="Avg Monthly Volume" fill="#38bdf8" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="avg_volume" name="Avg Monthly Volume" fill="hsl(var(--primary))" radius={[3, 3, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -284,14 +294,14 @@ export function AnalyticsPage() {
                 <TableBody>
                   {monthlyVolumeQuery.data.items.map((row) => (
                     <TableRow key={`${row.symbol}-${row.month_start}`}>
-                      <TableCell className="font-mono font-semibold text-sky-400">{row.symbol}</TableCell>
+                      <TableCell className="font-mono font-semibold text-primary">{row.symbol}</TableCell>
                       <TableCell className="font-mono">{formatMonthLabel(row.month_start)}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{formatCompactVolume(row.avg_volume)}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{formatCompactVolume(row.min_volume)}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{formatCompactVolume(row.max_volume)}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{row.trading_days}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{formatCompactVolume(row.prev_month_avg_volume)}</TableCell>
-                      <TableCell className={`text-right font-mono font-medium tabular-nums ${returnToneClass(row.change_vs_prev_month)}`}>
+                      <TableCell className={`text-right font-mono font-semibold tabular-nums ${returnToneClass(row.change_vs_prev_month)}`}>
                         {formatPercentFraction(row.change_vs_prev_month)}
                       </TableCell>
                     </TableRow>
@@ -341,9 +351,9 @@ export function AnalyticsPage() {
                 <TableBody>
                   {bestWorstQuery.data.items.slice(0, 20).map((row) => (
                     <TableRow key={`${row.symbol}-${row.trade_date}`}>
-                      <TableCell className="font-mono font-semibold text-sky-400">{row.symbol}</TableCell>
-                      <TableCell className="font-mono">{formatDate(row.trade_date)}</TableCell>
-                      <TableCell className={`text-right font-mono font-medium tabular-nums ${returnToneClass(row.daily_return)}`}>
+                      <TableCell className="font-mono font-semibold text-primary">{row.symbol}</TableCell>
+                      <TableCell className="font-mono text-muted-foreground">{formatDate(row.trade_date)}</TableCell>
+                      <TableCell className={`text-right font-mono font-semibold tabular-nums ${returnToneClass(row.daily_return)}`}>
                         {formatPercentFraction(row.daily_return)}
                       </TableCell>
                       <TableCell className="text-right font-mono tabular-nums">#{row.best_rank}</TableCell>
@@ -386,7 +396,7 @@ export function AnalyticsPage() {
                 <TableBody>
                   {volumeStatsQuery.data.items.map((row) => (
                     <TableRow key={row.symbol}>
-                      <TableCell className="font-mono font-semibold text-sky-400">{row.symbol}</TableCell>
+                      <TableCell className="font-mono font-semibold text-primary">{row.symbol}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{formatCompactVolume(row.avg_volume)}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{formatCompactVolume(row.min_volume)}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{formatCompactVolume(row.max_volume)}</TableCell>
@@ -421,16 +431,16 @@ export function AnalyticsPage() {
                 <div className="h-60 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={rollingChartData}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                      <XAxis dataKey="trade_date" tick={{ fill: "#94a3b8", fontSize: 11 }} minTickGap={20} />
-                      <YAxis tickFormatter={(v) => `${v}%`} tick={{ fill: "#94a3b8", fontSize: 11 }} width={52} />
+                      <CartesianGrid strokeDasharray="3 3" stroke={RECHARTS_THEME.gridStroke} strokeOpacity={0.55} />
+                      <XAxis dataKey="trade_date" tick={{ fill: RECHARTS_THEME.tickFill, fontSize: 11 }} axisLine={{ stroke: RECHARTS_THEME.gridStroke }} tickLine={false} minTickGap={20} />
+                      <YAxis tickFormatter={(v) => `${v}%`} tick={{ fill: RECHARTS_THEME.tickFill, fontSize: 11 }} axisLine={false} tickLine={false} width={52} />
                       <Tooltip
-                        contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", fontSize: "12px" }}
+                        contentStyle={RECHARTS_THEME.tooltipStyle}
                         formatter={(val: number) => [`${val > 0 ? "+" : ""}${val.toFixed(2)}%`]}
                       />
-                      <Legend wrapperStyle={{ fontSize: "11px" }} />
-                      <Line type="monotone" dataKey="r7_pct" name="7-Row Rolling Return" stroke="#38bdf8" strokeWidth={2} dot={false} />
-                      <Line type="monotone" dataKey="r30_pct" name="30-Row Rolling Return" stroke="#a78bfa" strokeWidth={2} dot={false} />
+                      <Legend wrapperStyle={{ fontSize: "11px", paddingTop: "8px" }} />
+                      <Line type="monotone" dataKey="r7_pct" name="7-Row Rolling Return" stroke={CHART_COLORS[0]} strokeWidth={2} dot={false} />
+                      <Line type="monotone" dataKey="r30_pct" name="30-Row Rolling Return" stroke={CHART_COLORS[3]} strokeWidth={2} dot={false} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
@@ -449,13 +459,13 @@ export function AnalyticsPage() {
                 <TableBody>
                   {rollingReturnsQuery.data.items.map((row) => (
                     <TableRow key={`${row.symbol}-${row.trade_date}`}>
-                      <TableCell className="font-mono font-semibold text-sky-400">{row.symbol}</TableCell>
-                      <TableCell className="font-mono">{formatDate(row.trade_date)}</TableCell>
+                      <TableCell className="font-mono font-semibold text-primary">{row.symbol}</TableCell>
+                      <TableCell className="font-mono text-muted-foreground">{formatDate(row.trade_date)}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{formatPrice(row.close)}</TableCell>
-                      <TableCell className={`text-right font-mono font-medium tabular-nums ${returnToneClass(row.rolling_return_7d)}`}>
+                      <TableCell className={`text-right font-mono font-semibold tabular-nums ${returnToneClass(row.rolling_return_7d)}`}>
                         {formatPercentFraction(row.rolling_return_7d)}
                       </TableCell>
-                      <TableCell className={`text-right font-mono font-medium tabular-nums ${returnToneClass(row.rolling_return_30d)}`}>
+                      <TableCell className={`text-right font-mono font-semibold tabular-nums ${returnToneClass(row.rolling_return_30d)}`}>
                         {formatPercentFraction(row.rolling_return_30d)}
                       </TableCell>
                     </TableRow>

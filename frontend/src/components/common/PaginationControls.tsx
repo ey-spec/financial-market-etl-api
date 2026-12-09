@@ -15,10 +15,10 @@ export function PaginationControls({ total, limit, offset, onPageChange }: Pagin
   const endRow = Math.min(offset + limit, total);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 px-4 py-2.5 text-xs text-muted-foreground">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-surface-secondary/30 px-4 py-2.5 text-xs text-muted-foreground">
       <span className="tabular-nums">
-        Showing <strong className="text-slate-200">{startRow}</strong>–<strong className="text-slate-200">{endRow}</strong> of{" "}
-        <strong className="text-slate-200">{total.toLocaleString()}</strong> rows
+        Showing <strong className="text-foreground">{startRow}</strong>–<strong className="text-foreground">{endRow}</strong> of{" "}
+        <strong className="text-foreground">{total.toLocaleString()}</strong> rows
       </span>
       <div className="flex items-center gap-2">
         <span className="tabular-nums">
