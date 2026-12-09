@@ -116,8 +116,47 @@ uv run python -m scripts.view_chart --symbol AAPL --start 2024-01-01 --end 2024-
 
 ## Tests, Linting, and Type Checking
 
+### ETL Package
 ```bash
 uv run pytest
 uv run ruff check .
 uv run mypy
 ```
+
+### Dashboard Backend (`backend/`)
+Reads from PostgreSQL using the least-privilege `analytics_reader` role:
+
+```bash
+cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate  |  Linux/macOS: source .venv/bin/activate
+pip install -r requirements-dev.txt
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+
+# Verification
+pytest -v
+ruff check .
+mypy app
+```
+
+### Dashboard Frontend (`frontend/`)
+```bash
+cd frontend
+npm install
+npm run dev       # http://localhost:5173 (proxies /api, /health, /ready to 127.0.0.1:8000)
+
+# Verification
+npm test
+npm run lint
+npm run build
+```
+
+### Full Stack via Docker Compose
+```bash
+docker compose up -d --build
+```
+- **Dashboard UI**: `http://localhost:3000`
+- **Backend API & OpenAPI Docs**: `http://localhost:8000/docs`
+- **Airflow UI**: `http://localhost:8080`
+
+For full details on the layered dashboard architecture, endpoints, and polling behavior, see [docs/DASHBOARD_ARCHITECTURE.md](docs/DASHBOARD_ARCHITECTURE.md).

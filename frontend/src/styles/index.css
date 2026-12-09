@@ -1,0 +1,275 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* Semantic operational colors — invariant across all global themes */
+  :root {
+    --success: #22d06b;
+    --danger: #ff3b4e;
+    --warning: #ffc233;
+    --info: #2f8bff;
+    --chart-grid: #1b2a4a;
+  }
+
+  /* Theme 1: NAVY / BLUE (Default) */
+  :root,
+  [data-theme="navy"] {
+    --app-background: #050d24;
+    --app-background-secondary: #071634;
+    --sidebar-top: #07142e;
+    --sidebar-bottom: #0a1f44;
+    --header-background: rgba(7, 18, 43, 0.85);
+    --card-background: #0b1730;
+    --card-background-secondary: #0e1b38;
+    --card-border: #1b2e54;
+    --text-primary: #ffffff;
+    --text-secondary: #9aa7c0;
+    --text-muted: #74839f;
+    --theme-accent: #2fa8ff;
+    --theme-accent-secondary: #1e6bff;
+    --nav-active-from: #1e6bff;
+    --nav-active-to: #2b8cff;
+    --theme-accent-glow: rgba(47, 168, 255, 0.28);
+    --theme-accent-soft: rgba(47, 168, 255, 0.14);
+    --theme-artwork-filter: hue-rotate(0deg) saturate(1.08) brightness(1.05);
+    --theme-skyline-filter: hue-rotate(0deg) saturate(1.05) brightness(0.95);
+    --chart-grid: #1b2a4a;
+
+    /* Tailwind HSL bridge */
+    --background: 225 64% 8%;
+    --surface: 221 67% 11%;
+    --surface-secondary: 221 59% 14%;
+    --foreground: 0 0% 100%;
+    --card: 221 63% 12%;
+    --card-foreground: 0 0% 100%;
+    --popover: 221 63% 11%;
+    --popover-foreground: 0 0% 100%;
+    --primary: 205 100% 59%;
+    --primary-hover: 205 100% 52%;
+    --primary-foreground: 225 64% 8%;
+    --secondary-accent: 219 100% 56%;
+    --secondary: 221 59% 14%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 221 52% 16%;
+    --muted-foreground: 219 26% 68%;
+    --accent: 221 50% 18%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 354 100% 62%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 51% 22%;
+    --input: 220 51% 22%;
+    --ring: 205 100% 59%;
+  }
+
+  /* Theme 2: GREEN / EMERALD */
+  [data-theme="emerald"] {
+    --app-background: #04140f;
+    --app-background-secondary: #061f17;
+    --sidebar-top: #041912;
+    --sidebar-bottom: #06281d;
+    --header-background: rgba(6, 28, 21, 0.88);
+    --card-background: #081e17;
+    --card-background-secondary: #0b261d;
+    --card-border: #174636;
+    --text-primary: #ffffff;
+    --text-secondary: #9bb7a5;
+    --text-muted: #70937e;
+    --theme-accent: #22e88a;
+    --theme-accent-secondary: #0f8f63;
+    --nav-active-from: #0d7a54;
+    --nav-active-to: #14a673;
+    --theme-accent-glow: rgba(34, 232, 138, 0.24);
+    --theme-accent-soft: rgba(34, 232, 138, 0.13);
+    --theme-artwork-filter: hue-rotate(-52deg) saturate(1.1) brightness(1.02);
+    --theme-skyline-filter: hue-rotate(-52deg) saturate(1.05) brightness(0.92);
+    --chart-grid: #153c2f;
+
+    --background: 161 67% 5%;
+    --surface: 161 68% 7%;
+    --surface-secondary: 160 56% 11%;
+    --foreground: 0 0% 100%;
+    --card: 161 58% 8%;
+    --card-foreground: 0 0% 100%;
+    --popover: 161 60% 8%;
+    --popover-foreground: 0 0% 100%;
+    --primary: 152 81% 52%;
+    --primary-hover: 152 81% 45%;
+    --primary-foreground: 161 67% 5%;
+    --secondary-accent: 159 81% 31%;
+    --secondary: 160 56% 11%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 160 48% 13%;
+    --muted-foreground: 142 16% 66%;
+    --accent: 160 45% 15%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 354 100% 62%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 160 51% 18%;
+    --input: 160 51% 18%;
+    --ring: 152 81% 52%;
+  }
+
+  /* Theme 3: ORANGE / AMBER */
+  [data-theme="orange"] {
+    --app-background: #140a04;
+    --app-background-secondary: #1f1008;
+    --sidebar-top: #1c0d04;
+    --sidebar-bottom: #2a1405;
+    --header-background: rgba(28, 14, 6, 0.88);
+    --card-background: #1c1008;
+    --card-background-secondary: #24140a;
+    --card-border: #482a13;
+    --text-primary: #ffffff;
+    --text-secondary: #c4a98a;
+    --text-muted: #987b5e;
+    --theme-accent: #ff9a1f;
+    --theme-accent-secondary: #c96a12;
+    --nav-active-from: #b95e0d;
+    --nav-active-to: #e8841a;
+    --theme-accent-glow: rgba(255, 154, 31, 0.24);
+    --theme-accent-soft: rgba(255, 154, 31, 0.13);
+    --theme-artwork-filter: hue-rotate(186deg) saturate(1.15) brightness(1.02);
+    --theme-skyline-filter: hue-rotate(186deg) saturate(1.05) brightness(0.92);
+    --chart-grid: #3b2310;
+
+    --background: 23 67% 5%;
+    --surface: 22 59% 8%;
+    --surface-secondary: 24 55% 11%;
+    --foreground: 0 0% 100%;
+    --card: 24 56% 7%;
+    --card-foreground: 0 0% 100%;
+    --popover: 24 56% 8%;
+    --popover-foreground: 0 0% 100%;
+    --primary: 33 100% 56%;
+    --primary-hover: 33 100% 49%;
+    --primary-foreground: 23 67% 5%;
+    --secondary-accent: 29 84% 43%;
+    --secondary: 24 55% 11%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 24 48% 13%;
+    --muted-foreground: 32 32% 65%;
+    --accent: 24 46% 16%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 354 100% 62%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 26 58% 18%;
+    --input: 26 58% 18%;
+    --ring: 33 100% 56%;
+  }
+
+  /* Theme 4: RED / CRIMSON */
+  [data-theme="crimson"] {
+    --app-background: #14050a;
+    --app-background-secondary: #200810;
+    --sidebar-top: #1c050c;
+    --sidebar-bottom: #2a0710;
+    --header-background: rgba(28, 7, 14, 0.88);
+    --card-background: #1d0911;
+    --card-background-secondary: #260c16;
+    --card-border: #4a1927;
+    --text-primary: #ffffff;
+    --text-secondary: #c9a0a9;
+    --text-muted: #986d78;
+    --theme-accent: #ff2d4a;
+    --theme-accent-secondary: #b01230;
+    --nav-active-from: #a8102d;
+    --nav-active-to: #d41b3c;
+    --theme-accent-glow: rgba(255, 45, 74, 0.25);
+    --theme-accent-soft: rgba(255, 45, 74, 0.14);
+    --theme-artwork-filter: hue-rotate(144deg) saturate(1.12) brightness(1.02);
+    --theme-skyline-filter: hue-rotate(144deg) saturate(1.05) brightness(0.92);
+    --chart-grid: #3c1420;
+
+    --background: 340 60% 5%;
+    --surface: 340 60% 8%;
+    --surface-secondary: 339 55% 11%;
+    --foreground: 0 0% 100%;
+    --card: 336 53% 8%;
+    --card-foreground: 0 0% 100%;
+    --popover: 336 53% 8%;
+    --popover-foreground: 0 0% 100%;
+    --primary: 352 100% 59%;
+    --primary-hover: 352 95% 52%;
+    --primary-foreground: 0 0% 100%;
+    --secondary-accent: 349 82% 38%;
+    --secondary: 339 55% 11%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 339 48% 13%;
+    --muted-foreground: 347 26% 71%;
+    --accent: 339 45% 16%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 354 100% 62%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 343 49% 19%;
+    --input: 343 49% 19%;
+    --ring: 352 100% 59%;
+  }
+
+  * {
+    border-color: var(--card-border);
+  }
+
+  body {
+    background: radial-gradient(circle at 78% 12%, var(--theme-accent-soft), transparent 44%),
+      linear-gradient(180deg, var(--app-background) 0%, var(--app-background-secondary) 100%);
+    color: var(--text-primary);
+    min-height: 100vh;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-gradient {
+  background: linear-gradient(180deg, var(--sidebar-top) 0%, var(--sidebar-bottom) 100%);
+}
+
+.nav-item-active {
+  background: linear-gradient(90deg, var(--nav-active-from) 0%, var(--nav-active-to) 100%);
+  border: 1px solid var(--theme-accent);
+  box-shadow: 0 0 16px -2px var(--theme-accent-glow);
+}
+
+.terminal-card {
+  background: linear-gradient(160deg, var(--card-background-secondary) 0%, var(--card-background) 100%);
+  border: 1px solid var(--card-border);
+  box-shadow: 0 8px 28px -12px rgba(0, 0, 0, 0.55);
+}
+
+.hero-accent-line {
+  background: linear-gradient(90deg, var(--theme-accent) 0%, var(--theme-accent-secondary) 100%);
+  box-shadow: 0 0 12px var(--theme-accent-glow);
+}
+
+.theme-artwork-tint {
+  filter: var(--theme-artwork-filter);
+  transition: filter 220ms ease;
+}
+
+.theme-skyline-tint {
+  filter: var(--theme-skyline-filter);
+  transition: filter 220ms ease;
+}
+
+/* Custom subtle scrollbars for data-dense financial tables */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--app-background);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--card-border);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}

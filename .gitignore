@@ -41,3 +41,6 @@ Thumbs.db
 htmlcov/
 coverage/
 logs/
+backend/.venv/
+frontend/node_modules/
+frontend/dist/
